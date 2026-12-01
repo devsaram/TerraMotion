@@ -6,11 +6,13 @@ interface QuizState {
   results: QuizAnswerResult[];
   isFinished: boolean;
   guessedYear: number;
+  drawTool: 'pen' | 'freehand';
 
   startQuiz: (initialYear?: number) => void;
   recordResult: (result: QuizAnswerResult) => void;
   nextQuestion: (totalQuestions: number) => void;
   setGuessedYear: (year: number) => void;
+  setDrawTool: (tool: 'pen' | 'freehand') => void;
   resetQuiz: () => void;
 }
 
@@ -19,6 +21,7 @@ export const useQuizStore = create<QuizState>((set) => ({
   results: [],
   isFinished: false,
   guessedYear: 450,
+  drawTool: 'pen',
 
   startQuiz: (initialYear = 450) =>
     set({
@@ -26,6 +29,7 @@ export const useQuizStore = create<QuizState>((set) => ({
       results: [],
       isFinished: false,
       guessedYear: initialYear,
+      drawTool: 'pen',
     }),
 
   recordResult: (result) =>
@@ -47,10 +51,13 @@ export const useQuizStore = create<QuizState>((set) => ({
 
   setGuessedYear: (guessedYear) => set({ guessedYear }),
 
+  setDrawTool: (drawTool) => set({ drawTool }),
+
   resetQuiz: () =>
     set({
       currentIndex: 0,
       results: [],
       isFinished: false,
+      drawTool: 'pen',
     }),
 }));

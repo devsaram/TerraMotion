@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import {
   Download,
   Eye,
+  PackageCheck,
   Redo2,
   Share2,
   Undo2,
@@ -10,7 +11,9 @@ import {
 import { useAppStore, useEditorStore, useTimelineStore } from '@/store';
 import {
   exportProjectToJson,
+  exportProjectToTopoJsonFile,
   importProjectFromFile,
+  saveProjectToIndexedDBCache,
   saveProjectToLocalStorage,
 } from '@/services/projectStorage';
 
@@ -55,14 +58,24 @@ export function EditorHeader() {
     if (next) setProject(next);
   };
 
-  const handlePublish = () => {
+  const handlePublish = async () => {
     setSaveStatus('saving');
     saveProjectToLocalStorage(project);
-    setTimeout(() => {
-      setSaveStatus('saved');
-      setStatusMessage('프로젝트가 로컬 저장소에 저장되었습니다.');
-      window.setTimeout(() => setStatusMessage(null), 2500);
-    }, 200);
+    const stats = await saveProjectToIndexedDBCache(project);
+    setSaveStatus('saved');
+    const summary = stats
+      ? `IndexedDB L2 캐시 + TopoJSON 저장 완료 (${stats.savedPercent}% 경량화, 아크 ${stats.arcCount}개)`
+      : '프로젝트가 로컬 저장소에 저장되었습니다.';
+    setStatusMessage(summary);
+    window.setTimeout(() => setStatusMessage(null), 3500);
+  };
+
+  const handleExportTopoJson = () => {
+    const stats = exportProjectToTopoJsonFile(project);
+    setStatusMessage(
+      `TopoJSON 배포 번들 내보내기 완료 (${stats.geojsonBytes}B → ${stats.topojsonBytes}B, ${stats.savedPercent}% 절감)`
+    );
+    window.setTimeout(() => setStatusMessage(null), 3500);
   };
 
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -161,7 +174,16 @@ export function EditorHeader() {
           className="flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
         >
           <Download className="h-3.5 w-3.5" />
-          JSON 내보내기
+          JSON
+        </button>
+        <button
+          type="button"
+          onClick={handleExportTopoJson}
+          className="flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs text-sky-300 hover:bg-slate-800"
+          title="공유 국경선 압축 TopoJSON 배포 번들 내보내기"
+        >
+          <PackageCheck className="h-3.5 w-3.5" />
+          TopoJSON
         </button>
 
         <button

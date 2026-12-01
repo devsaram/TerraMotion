@@ -34,6 +34,7 @@ export class TerraDrawManager {
   private isStarted = false;
   private callbacks: TerraDrawCallbacks = {};
   private activeEditFeatureId: string | null = null;
+  private keepDrawnFeatures = false;
 
   public attach(map: MapLibreMap, callbacks: TerraDrawCallbacks = {}): void {
     this.callbacks = callbacks;
@@ -79,8 +80,9 @@ export class TerraDrawManager {
           finished.geometry as Polygon,
           sourceMode
         );
-        // 편집 완료된 폴리곤은 지도 영토 레이어(TerritoryLayer)로 이관하므로 임시 스케치 정리
-        if (this.activeEditFeatureId !== String(id)) {
+        // 에디터 모드에서는 완료된 폴리곤을 TerritoryLayer로 이관하므로 임시 스케치 정리
+        // 퀴즈 DRAW_BORDER 모드(keepDrawnFeatures=true)에서는 채점 전까지 스케치 유지
+        if (!this.keepDrawnFeatures && this.activeEditFeatureId !== String(id)) {
           this.draw?.removeFeatures([id]);
         }
       } else if (finished.geometry.type === 'LineString') {
@@ -88,6 +90,10 @@ export class TerraDrawManager {
         this.draw?.removeFeatures([id]);
       }
     });
+  }
+
+  public setKeepDrawnFeatures(keep: boolean): void {
+    this.keepDrawnFeatures = keep;
   }
 
   public setEnabled(enabled: boolean): void {

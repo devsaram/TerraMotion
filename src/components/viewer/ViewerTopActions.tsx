@@ -1,10 +1,15 @@
-import { GitFork, HelpCircle } from 'lucide-react';
+import { useState } from 'react';
+import { Check, GitFork, HelpCircle, Link2 } from 'lucide-react';
 import { useAppStore, useQuizStore, useTimelineStore } from '@/store';
+import { buildMapDeepLink } from '@/services/timelineBridge';
 
 export function ViewerTopActions() {
+  const [copied, setCopied] = useState(false);
+
   const setMode = useAppStore((s) => s.setMode);
   const forkProjectToEditor = useAppStore((s) => s.forkProjectToEditor);
   const project = useAppStore((s) => s.project);
+  const selection = useAppStore((s) => s.selection);
   const currentTime = useTimelineStore((s) => s.currentTime);
   const pause = useTimelineStore((s) => s.pause);
   const jumpToTime = useTimelineStore((s) => s.jumpToTime);
@@ -20,6 +25,21 @@ export function ViewerTopActions() {
     setMode('quiz');
   };
 
+  const handleCopyDeepLink = async () => {
+    const link = buildMapDeepLink({
+      scenario: project.id,
+      time: Math.round(currentTime),
+      focus: selection?.id,
+    });
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      window.prompt('딥링크 URL을 복사하세요:', link);
+    }
+  };
+
   return (
     <div className="fixed top-4 right-4 z-20 flex items-center gap-2">
       <button
@@ -29,6 +49,25 @@ export function ViewerTopActions() {
       >
         <HelpCircle className="h-4 w-4" />
         퀴즈 모드
+      </button>
+
+      <button
+        type="button"
+        onClick={handleCopyDeepLink}
+        className="flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900/90 px-3 py-2 text-sm font-medium text-slate-200 shadow-xl backdrop-blur-md transition hover:bg-slate-800"
+        title="현재 시점 및 선택 대상 딥링크 복사"
+      >
+        {copied ? (
+          <>
+            <Check className="h-4 w-4 text-emerald-400" />
+            <span className="text-emerald-300">복사됨</span>
+          </>
+        ) : (
+          <>
+            <Link2 className="h-4 w-4" />
+            시점 링크
+          </>
+        )}
       </button>
 
       <button

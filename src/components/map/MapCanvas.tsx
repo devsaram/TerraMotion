@@ -71,6 +71,8 @@ export function MapCanvas({
     (s) => s.editingVerticesKeyframeId
   );
   const quizIndex = useQuizStore((s) => s.currentIndex);
+  const quizResults = useQuizStore((s) => s.results);
+  const quizDrawTool = useQuizStore((s) => s.drawTool);
 
   // 1. Mount MapController once
   useEffect(() => {
@@ -356,6 +358,14 @@ export function MapCanvas({
       activeQuiz?.hiddenLayers.includes('eventPins') ?? false;
     const hideBattleLabelsInQuiz =
       activeQuiz?.hiddenLayers.includes('battleLabels') ?? false;
+    const hasAnsweredActiveQuiz = activeQuiz
+      ? quizResults.some((r) => r.quizItemId === activeQuiz.id)
+      : false;
+    // DRAW_BORDER 퀴즈 중 채점 전에는 정답 영토 폴리곤을 숨겨 백지도 챌린지 구현
+    const hiddenKeyframeIds =
+      activeQuiz?.type === 'DRAW_BORDER' && !hasAnsweredActiveQuiz
+        ? [activeQuiz.targetKeyframeOrNodeId]
+        : [];
 
     const snappingActive =
       mode === 'editor' &&
@@ -374,6 +384,7 @@ export function MapCanvas({
       showEventPins: showEventPins && !hidePinsInQuiz,
       showBattleLabels: !hideBattleLabelsInQuiz,
       hiddenEntityIds,
+      hiddenKeyframeIds,
       selectedKeyframeId:
         selection?.kind === 'territory' ? selection.id : null,
       selectedTacticalPathId:
@@ -402,6 +413,7 @@ export function MapCanvas({
     isPlaying,
     isScrubbing,
     quizIndex,
+    quizResults,
   ]);
 
   // 4. Sync Terra Draw mode (Editor tools or DRAW_BORDER quiz)
@@ -418,9 +430,9 @@ export function MapCanvas({
         activeTool === 'arrow' ||
         activeTool === 'unit' ||
         editingVerticesKeyframeId !== null;
-      controllerRef.current?.setDrawMode(needsDraw, activeTool);
+      controllerRef.current?.setDrawMode(needsDraw, activeTool, false);
     } else if (isDrawQuiz) {
-      controllerRef.current?.setDrawMode(true, 'pen');
+      controllerRef.current?.setDrawMode(true, quizDrawTool, true);
     } else {
       controllerRef.current?.setDrawMode(false);
     }
@@ -430,6 +442,7 @@ export function MapCanvas({
     editingVerticesKeyframeId,
     project.quizItems,
     quizIndex,
+    quizDrawTool,
   ]);
 
   // 5. Timeline requestAnimationFrame playback loop

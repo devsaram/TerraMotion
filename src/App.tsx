@@ -6,21 +6,40 @@ import { QuizHUD } from '@/components/quiz/QuizHUD';
 import type { MapController } from '@/engine/map/MapController';
 import { useAppStore, useQuizStore, useTimelineStore } from '@/store';
 import { parseDeepLink } from '@/services/timelineBridge';
+import {
+  loadProjectFromIndexedDBCache,
+  saveProjectToIndexedDBCache,
+} from '@/services/projectStorage';
 
 export function App() {
   const [mapController, setMapController] = useState<MapController | null>(null);
 
   const mode = useAppStore((s) => s.mode);
   const project = useAppStore((s) => s.project);
+  const setProject = useAppStore((s) => s.setProject);
   const selectTarget = useAppStore((s) => s.selectTarget);
   const jumpToTime = useTimelineStore((s) => s.jumpToTime);
+  const setTimeRange = useTimelineStore((s) => s.setTimeRange);
 
   const quizIndex = useQuizStore((s) => s.currentIndex);
   const recordResult = useQuizStore((s) => s.recordResult);
 
-  // Section 5.3: 초기 마운트 시 양방향 딥링크 쿼리 파라미터 반영 (?scenario=&time=&focus=)
+  // Section 5.3 & 6.4: 초기 마운트 시 딥링크 반영 + L2 IndexedDB 캐시 로드/워밍업
   useEffect(() => {
-    const { time, focus } = parseDeepLink();
+    const { scenario, time, focus } = parseDeepLink();
+
+    if (scenario) {
+      loadProjectFromIndexedDBCache(scenario).then((cached) => {
+        if (cached) {
+          setProject(cached);
+          setTimeRange(cached.timeRange);
+        }
+      });
+    } else {
+      // 기본 샘플 시나리오를 L2 IndexedDB(TopoJSON 청크 포함)에 비동기 프리캐싱
+      void saveProjectToIndexedDBCache(useAppStore.getState().project);
+    }
+
     if (time !== undefined) {
       jumpToTime(time);
     }
@@ -30,9 +49,20 @@ export function App() {
       );
       if (matchedPin) {
         selectTarget({ kind: 'eventPin', id: matchedPin.id }, true);
+        return;
+      }
+      const matchedBattle = project.battleNodes.find((b) => b.id === focus);
+      if (matchedBattle) {
+        selectTarget({ kind: 'battle', id: matchedBattle.id }, true);
+        return;
+      }
+      const matchedKf = project.territoryKeyframes.find((k) => k.id === focus);
+      if (matchedKf) {
+        selectTarget({ kind: 'territory', id: matchedKf.id }, true);
       }
     }
-  }, [jumpToTime, project.eventPins, selectTarget]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleQuizTerritoryPick = (keyframeId: string) => {
     const activeQuiz = project.quizItems[quizIndex];

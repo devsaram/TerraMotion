@@ -5,6 +5,7 @@ import type {
   HistoricalTimestamp,
   Project,
   SelectionTarget,
+  TerritoryGeometry,
 } from '@/types';
 import type { EditorTool } from '@/store/useEditorStore';
 import { createHistoricalBasemapStyle } from './basemapStyle';
@@ -38,6 +39,9 @@ import {
 
 const SNAP_INDICATOR_SOURCE_ID = 'terramotion-snap-indicator';
 const SNAP_INDICATOR_LAYER_ID = 'terramotion-snap-indicator-circle';
+const QUIZ_COMPARE_SOURCE_ID = 'terramotion-quiz-compare';
+const QUIZ_COMPARE_FILL_LAYER_ID = 'terramotion-quiz-compare-fill';
+const QUIZ_COMPARE_LINE_LAYER_ID = 'terramotion-quiz-compare-line';
 
 export interface MapControllerCallbacks {
   onSelectFeature?: (target: SelectionTarget) => void;
@@ -61,6 +65,7 @@ export interface MapSyncPayload {
   showEventPins: boolean;
   showBattleLabels?: boolean;
   hiddenEntityIds: string[];
+  hiddenKeyframeIds?: string[];
   selectedKeyframeId?: string | null;
   selectedTacticalPathId?: string | null;
   mergeCandidateIds?: string[];
@@ -161,6 +166,47 @@ export class MapController {
           'circle-color': '#38bdf8',
           'circle-stroke-width': 2.5,
           'circle-stroke-color': '#ffffff',
+        },
+      });
+    }
+
+    // 퀴즈 DRAW_BORDER 채점 비교(정답 vs 사용자 폴리곤) 오버레이 레이어
+    if (!this.map.getSource(QUIZ_COMPARE_SOURCE_ID)) {
+      this.map.addSource(QUIZ_COMPARE_SOURCE_ID, {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+      });
+    }
+    if (!this.map.getLayer(QUIZ_COMPARE_FILL_LAYER_ID)) {
+      this.map.addLayer({
+        id: QUIZ_COMPARE_FILL_LAYER_ID,
+        type: 'fill',
+        source: QUIZ_COMPARE_SOURCE_ID,
+        paint: {
+          'fill-color': [
+            'case',
+            ['==', ['get', 'role'], 'target'],
+            '#10b981',
+            '#f59e0b',
+          ],
+          'fill-opacity': 0.28,
+        },
+      });
+    }
+    if (!this.map.getLayer(QUIZ_COMPARE_LINE_LAYER_ID)) {
+      this.map.addLayer({
+        id: QUIZ_COMPARE_LINE_LAYER_ID,
+        type: 'line',
+        source: QUIZ_COMPARE_SOURCE_ID,
+        paint: {
+          'line-color': [
+            'case',
+            ['==', ['get', 'role'], 'target'],
+            '#34d399',
+            '#fbbf24',
+          ],
+          'line-width': 3,
+          'line-dasharray': [2, 1.5],
         },
       });
     }
@@ -317,6 +363,7 @@ export class MapController {
       payload.project.territoryKeyframes
     );
 
+    const hiddenKfSet = new Set(payload.hiddenKeyframeIds ?? []);
     const resolvedKeyframes = resolveKeyframesAtTime(
       payload.project.territoryKeyframes,
       payload.currentTime,
@@ -324,7 +371,7 @@ export class MapController {
         isScrubbing: payload.isScrubbing,
         precompute: this.morphManager,
       }
-    );
+    ).filter((kf) => !hiddenKfSet.has(kf.id));
 
     this.territoryLayer.update({
       entities: payload.project.entities,
@@ -423,12 +470,47 @@ export class MapController {
     });
   }
 
-  public setDrawMode(enabled: boolean, tool: EditorTool = 'select'): void {
+  public setDrawMode(
+    enabled: boolean,
+    tool: EditorTool = 'select',
+    keepDrawnFeatures = false
+  ): void {
     if (!this.isLoaded) return;
+    this.drawManager.setKeepDrawnFeatures(keepDrawnFeatures);
     this.drawManager.setEnabled(enabled);
     if (enabled) {
       this.drawManager.setTool(tool);
     }
+  }
+
+  public setQuizComparison(
+    drawn: TerritoryGeometry | null,
+    target: TerritoryGeometry | null
+  ): void {
+    const src = this.map.getSource(QUIZ_COMPARE_SOURCE_ID) as
+      | GeoJSONSource
+      | undefined;
+    if (!src) return;
+    const features = [];
+    if (target) {
+      features.push({
+        type: 'Feature' as const,
+        geometry: target,
+        properties: { role: 'target' },
+      });
+    }
+    if (drawn) {
+      features.push({
+        type: 'Feature' as const,
+        geometry: drawn,
+        properties: { role: 'drawn' },
+      });
+    }
+    src.setData({ type: 'FeatureCollection', features });
+  }
+
+  public clearQuizComparison(): void {
+    this.setQuizComparison(null, null);
   }
 
   public getLatestDrawnPolygon(): Polygon | null {
