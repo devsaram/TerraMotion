@@ -113,6 +113,8 @@ export class TerraDrawManager {
         this.draw.setMode('freehand');
         break;
       case 'split':
+      case 'arrow':
+      case 'unit':
         this.draw.setMode('linestring');
         break;
       case 'select':

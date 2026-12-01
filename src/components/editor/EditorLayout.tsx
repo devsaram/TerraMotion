@@ -91,7 +91,7 @@ export function EditorLayout({ mapController, children }: EditorLayoutProps) {
         </main>
         <EditorInspector mapController={mapController} />
       </div>
-      <MultiTrackTimeline />
+      <MultiTrackTimeline mapController={mapController} />
     </div>
   );
 }

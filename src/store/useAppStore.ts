@@ -1,9 +1,12 @@
 import { create } from 'zustand';
 import type {
   AppMode,
+  BattleNode,
+  CameraKeyframe,
   Entity,
   Project,
   SelectionTarget,
+  TacticalPath,
   TerritoryKeyframe,
 } from '@/types';
 import { SAMPLE_PROJECT } from '@/data/sampleScenario';
@@ -31,6 +34,12 @@ interface AppState {
     addKeyframes: TerritoryKeyframe[]
   ) => void;
   deleteTerritoryKeyframe: (keyframeId: string) => void;
+  upsertCameraKeyframe: (keyframe: CameraKeyframe) => void;
+  deleteCameraKeyframe: (keyframeId: string) => void;
+  upsertTacticalPath: (path: TacticalPath) => void;
+  deleteTacticalPath: (pathId: string) => void;
+  upsertBattleNode: (battle: BattleNode) => void;
+  deleteBattleNode: (battleId: string) => void;
   forkProjectToEditor: () => void;
 }
 
@@ -125,6 +134,80 @@ export const useAppStore = create<AppState>((set, get) => ({
       selection:
         state.selection?.kind === 'territory' &&
         state.selection.id === keyframeId
+          ? null
+          : state.selection,
+    })),
+
+  upsertCameraKeyframe: (keyframe) =>
+    set((state) => {
+      const exists = state.project.cameraKeyframes.some(
+        (c) => c.id === keyframe.id
+      );
+      const cameraKeyframes = exists
+        ? state.project.cameraKeyframes.map((c) =>
+            c.id === keyframe.id ? keyframe : c
+          )
+        : [...state.project.cameraKeyframes, keyframe];
+      return { project: { ...state.project, cameraKeyframes } };
+    }),
+
+  deleteCameraKeyframe: (keyframeId) =>
+    set((state) => ({
+      project: {
+        ...state.project,
+        cameraKeyframes: state.project.cameraKeyframes.filter(
+          (c) => c.id !== keyframeId
+        ),
+      },
+      selection:
+        state.selection?.kind === 'camera' && state.selection.id === keyframeId
+          ? null
+          : state.selection,
+    })),
+
+  upsertTacticalPath: (path) =>
+    set((state) => {
+      const exists = state.project.tacticalPaths.some((p) => p.id === path.id);
+      const tacticalPaths = exists
+        ? state.project.tacticalPaths.map((p) => (p.id === path.id ? path : p))
+        : [...state.project.tacticalPaths, path];
+      return { project: { ...state.project, tacticalPaths } };
+    }),
+
+  deleteTacticalPath: (pathId) =>
+    set((state) => ({
+      project: {
+        ...state.project,
+        tacticalPaths: state.project.tacticalPaths.filter(
+          (p) => p.id !== pathId
+        ),
+      },
+      selection:
+        state.selection?.kind === 'tacticalPath' &&
+        state.selection.id === pathId
+          ? null
+          : state.selection,
+    })),
+
+  upsertBattleNode: (battle) =>
+    set((state) => {
+      const exists = state.project.battleNodes.some((b) => b.id === battle.id);
+      const battleNodes = exists
+        ? state.project.battleNodes.map((b) =>
+            b.id === battle.id ? battle : b
+          )
+        : [...state.project.battleNodes, battle];
+      return { project: { ...state.project, battleNodes } };
+    }),
+
+  deleteBattleNode: (battleId) =>
+    set((state) => ({
+      project: {
+        ...state.project,
+        battleNodes: state.project.battleNodes.filter((b) => b.id !== battleId),
+      },
+      selection:
+        state.selection?.kind === 'battle' && state.selection.id === battleId
           ? null
           : state.selection,
     })),

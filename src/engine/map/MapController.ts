@@ -12,7 +12,14 @@ import {
   TERRITORY_FILL_LAYER_ID,
   TerritoryLayer,
 } from './layers/TerritoryLayer';
-import { BATTLE_NODE_LAYER_ID, BattleLayer } from './layers/BattleLayer';
+import {
+  BATTLE_NODE_LAYER_ID,
+  BattleLayer,
+  TACTICAL_PATH_DASHED_LAYER_ID,
+  TACTICAL_PATH_NAVAL_LAYER_ID,
+  TACTICAL_PATH_SOLID_LAYER_ID,
+  UNIT_MARKER_LAYER_ID,
+} from './layers/BattleLayer';
 import { EVENT_PIN_LAYER_ID, EventPinLayer } from './layers/EventPinLayer';
 import { CityLayer } from './layers/CityLayer';
 import { TerraDrawManager } from '@/engine/gis/TerraDrawManager';
@@ -20,13 +27,21 @@ import {
   extractBorderLines,
   snapCoordinateToLines,
 } from '@/engine/gis/spatialOps';
-import { interpolateCamera } from '@/engine/animation/cameraScripting';
+import {
+  interpolateCamera,
+  type CameraState,
+} from '@/engine/animation/cameraScripting';
+import {
+  MorphPrecomputeManager,
+  resolveKeyframesAtTime,
+} from '@/engine/animation/morphing';
 
 const SNAP_INDICATOR_SOURCE_ID = 'terramotion-snap-indicator';
 const SNAP_INDICATOR_LAYER_ID = 'terramotion-snap-indicator-circle';
 
 export interface MapControllerCallbacks {
   onSelectFeature?: (target: SelectionTarget) => void;
+  onMapClickCoordinate?: (coord: [number, number]) => void;
   onDrawPolygonComplete?: (
     polygon: Polygon,
     sourceMode: 'pen' | 'freehand'
@@ -37,6 +52,7 @@ export interface MapControllerCallbacks {
 export interface MapSyncPayload {
   project: Project;
   currentTime: HistoricalTimestamp;
+  isScrubbing: boolean;
   showModernOverlay: boolean;
   showTerrain: boolean;
   showEntityLabels: boolean;
@@ -46,6 +62,7 @@ export interface MapSyncPayload {
   showBattleLabels?: boolean;
   hiddenEntityIds: string[];
   selectedKeyframeId?: string | null;
+  selectedTacticalPathId?: string | null;
   mergeCandidateIds?: string[];
   snappingActive?: boolean;
   applyCameraScript: boolean;
@@ -62,6 +79,7 @@ export class MapController {
   private eventPinLayer: EventPinLayer;
   private cityLayer: CityLayer;
   private drawManager: TerraDrawManager;
+  private morphManager: MorphPrecomputeManager;
   private isLoaded = false;
   private pendingSync: MapSyncPayload | null = null;
   private lastSyncPayload: MapSyncPayload | null = null;
@@ -95,6 +113,11 @@ export class MapController {
     this.eventPinLayer = new EventPinLayer(this.map);
     this.cityLayer = new CityLayer(this.map);
     this.drawManager = new TerraDrawManager();
+    this.morphManager = new MorphPrecomputeManager(() => {
+      if (this.isLoaded && this.lastSyncPayload) {
+        this.refreshTerritoryLayer(this.lastSyncPayload);
+      }
+    });
 
     this.map.on('load', () => {
       this.isLoaded = true;
@@ -145,6 +168,8 @@ export class MapController {
 
   private bindInteractions(): void {
     this.map.on('click', (e) => {
+      this.callbacks.onMapClickCoordinate?.([e.lngLat.lng, e.lngLat.lat]);
+
       const battleFeatures = this.map.queryRenderedFeatures(e.point, {
         layers: [BATTLE_NODE_LAYER_ID],
       });
@@ -154,6 +179,29 @@ export class MapController {
           | undefined;
         if (battleId) {
           this.callbacks.onSelectFeature?.({ kind: 'battle', id: battleId });
+          return;
+        }
+      }
+
+      const pathLayers = [
+        UNIT_MARKER_LAYER_ID,
+        TACTICAL_PATH_SOLID_LAYER_ID,
+        TACTICAL_PATH_DASHED_LAYER_ID,
+        TACTICAL_PATH_NAVAL_LAYER_ID,
+      ].filter((id) => Boolean(this.map.getLayer(id)));
+      const pathFeatures =
+        pathLayers.length > 0
+          ? this.map.queryRenderedFeatures(e.point, { layers: pathLayers })
+          : [];
+      if (pathFeatures.length > 0) {
+        const pathId = pathFeatures[0].properties?.tacticalPathId as
+          | string
+          | undefined;
+        if (pathId) {
+          this.callbacks.onSelectFeature?.({
+            kind: 'tacticalPath',
+            id: pathId,
+          });
           return;
         }
       }
@@ -265,9 +313,22 @@ export class MapController {
   }
 
   private refreshTerritoryLayer(payload: MapSyncPayload): void {
+    this.morphManager.precomputeForKeyframes(
+      payload.project.territoryKeyframes
+    );
+
+    const resolvedKeyframes = resolveKeyframesAtTime(
+      payload.project.territoryKeyframes,
+      payload.currentTime,
+      {
+        isScrubbing: payload.isScrubbing,
+        precompute: this.morphManager,
+      }
+    );
+
     this.territoryLayer.update({
       entities: payload.project.entities,
-      keyframes: payload.project.territoryKeyframes,
+      keyframes: resolvedKeyframes,
       currentTime: payload.currentTime,
       hiddenEntityIds: payload.hiddenEntityIds,
       showLabels: payload.showEntityLabels,
@@ -315,6 +376,7 @@ export class MapController {
       currentTime: payload.currentTime,
       visible: payload.showBattleMarkers,
       showBattleLabels: payload.showBattleLabels,
+      selectedTacticalPathId: payload.selectedTacticalPathId,
     });
 
     this.eventPinLayer.update({
@@ -394,11 +456,32 @@ export class MapController {
     this.map.flyTo({ center, zoom, duration: 900 });
   }
 
+  public getCameraState(): CameraState {
+    const c = this.map.getCenter();
+    return {
+      center: [Number(c.lng.toFixed(4)), Number(c.lat.toFixed(4))],
+      zoom: Number(this.map.getZoom().toFixed(2)),
+      bearing: Number(this.map.getBearing().toFixed(1)),
+      pitch: Number(this.map.getPitch().toFixed(1)),
+    };
+  }
+
+  public applyCameraState(cam: CameraState): void {
+    this.map.flyTo({
+      center: cam.center,
+      zoom: cam.zoom,
+      bearing: cam.bearing,
+      pitch: cam.pitch,
+      duration: 650,
+    });
+  }
+
   public resize(): void {
     this.map.resize();
   }
 
   public destroy(): void {
+    this.morphManager.destroy();
     this.drawManager.destroy();
     this.map.remove();
   }

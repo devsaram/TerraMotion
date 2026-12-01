@@ -217,10 +217,62 @@ export function MapCanvas({
         );
       },
 
+      onMapClickCoordinate: (coord: [number, number]) => {
+        const appState = useAppStore.getState();
+        const editorState = useEditorStore.getState();
+        if (appState.mode !== 'editor' || editorState.activeTool !== 'battle') {
+          return;
+        }
+        const now = Math.round(useTimelineStore.getState().currentTime);
+        const campaignId = appState.project.campaigns[0]?.id ?? 'camp-custom';
+        const newBattleId = `battle-${Date.now()}`;
+        editorState.pushUndoSnapshot(appState.project);
+        appState.upsertBattleNode({
+          id: newBattleId,
+          campaignId,
+          name: `새 전투 (${now})`,
+          coordinate: coord,
+          startTime: now,
+          endTime: Math.min(appState.project.timeRange.end, now + 10),
+          winnerEntityId: editorState.activeEntityId || appState.project.entities[0]?.id,
+          summary: '전투 요약 정보를 인스펙터에서 입력하세요.',
+        });
+        appState.selectTarget({ kind: 'battle', id: newBattleId }, false);
+        editorState.setActiveTool('select');
+        flashEditorToast('교전 마커가 추가되었습니다. 우측 인스펙터에서 세부 정보를 편집하세요.');
+      },
+
       onDrawLineComplete: (line: LineString) => {
         const appState = useAppStore.getState();
         const editorState = useEditorStore.getState();
-        if (appState.mode !== 'editor' || editorState.activeTool !== 'split') {
+        if (appState.mode !== 'editor') return;
+
+        // 작전 화살표 / 유닛 이동 경로 생성 (Section 3.4)
+        if (editorState.activeTool === 'arrow' || editorState.activeTool === 'unit') {
+          const now = Math.round(useTimelineStore.getState().currentTime);
+          const entityId =
+            editorState.activeEntityId || appState.project.entities[0]?.id;
+          if (!entityId || line.coordinates.length < 2) return;
+
+          const newPathId = `path-${Date.now()}`;
+          editorState.pushUndoSnapshot(appState.project);
+          appState.upsertTacticalPath({
+            id: newPathId,
+            campaignId: appState.project.campaigns[0]?.id ?? 'camp-custom',
+            entityId,
+            coordinates: line.coordinates.map(([lng, lat]) => [lng, lat]),
+            startTime: now,
+            endTime: Math.min(appState.project.timeRange.end, now + 12),
+            arrowStyle: 'ADVANCE',
+            unitType: editorState.activeTool === 'unit' ? 'CAVALRY' : 'INFANTRY',
+          });
+          appState.selectTarget({ kind: 'tacticalPath', id: newPathId }, false);
+          editorState.setActiveTool('select');
+          flashEditorToast('작전 화살표 및 유닛 경로가 생성되었습니다.');
+          return;
+        }
+
+        if (editorState.activeTool !== 'split') {
           return;
         }
 
@@ -313,6 +365,7 @@ export function MapCanvas({
     controllerRef.current?.syncState({
       project,
       currentTime,
+      isScrubbing,
       showModernOverlay,
       showTerrain,
       showEntityLabels: showEntityLabels && !hideLabelsInQuiz,
@@ -323,6 +376,8 @@ export function MapCanvas({
       hiddenEntityIds,
       selectedKeyframeId:
         selection?.kind === 'territory' ? selection.id : null,
+      selectedTacticalPathId:
+        selection?.kind === 'tacticalPath' ? selection.id : null,
       mergeCandidateIds: mode === 'editor' ? mergeCandidateIds : [],
       snappingActive,
       applyCameraScript:
@@ -360,6 +415,8 @@ export function MapCanvas({
         activeTool === 'pen' ||
         activeTool === 'freehand' ||
         activeTool === 'split' ||
+        activeTool === 'arrow' ||
+        activeTool === 'unit' ||
         editingVerticesKeyframeId !== null;
       controllerRef.current?.setDrawMode(needsDraw, activeTool);
     } else if (isDrawQuiz) {
