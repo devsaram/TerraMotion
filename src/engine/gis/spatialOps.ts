@@ -1,6 +1,6 @@
 import * as turf from '@turf/turf';
 import type { Feature, LineString, MultiPolygon, Point, Polygon } from 'geojson';
-import type { TerritoryGeometry } from '@/types';
+import type { TerritoryGeometry, TerritoryKeyframe } from '@/types';
 
 /**
  * Section 3.5: 국경 그리기 챌린지 IoU (Intersection over Union) 채점
@@ -41,20 +41,32 @@ export function mergeTerritories(
 }
 
 /**
- * Section 3.2: 영토 분할 (Boolean Split) — Phase 2 고도화 예정
- * 기준선(cutLine)을 얇은 버퍼로 변환하여 차집합(difference)으로 폴리곤을 분리하는 기본 구현.
+ * Section 3.2: 영토 분할 (Boolean Split)
+ * - 절단선(cutLine)을 미세 폭의 칼날 폴리곤으로 버퍼링 후 차집합(difference)을 계산해
+ *   교차하는 영토를 2개 이상의 독립 Polygon으로 분리.
  */
 export function splitTerritoryByLine(
   territory: Polygon | MultiPolygon,
   cutLine: LineString
 ): Polygon[] {
-  const blade = turf.buffer(turf.feature(cutLine), 0.001, {
+  if (cutLine.coordinates.length < 2) return [];
+
+  const territoryFeature = turf.feature(territory);
+  const lineFeature = turf.feature(cutLine);
+
+  if (!turf.booleanIntersects(territoryFeature, lineFeature)) {
+    return [];
+  }
+
+  // 절단선 양끝을 약간 연장해 경계선 부근에서 깔끔하게 잘리도록 처리
+  const blade = turf.buffer(lineFeature, 0.25, {
     units: 'kilometers',
+    steps: 4,
   });
   if (!blade) return [];
 
   const diff = turf.difference(
-    turf.featureCollection([turf.feature(territory), blade])
+    turf.featureCollection([territoryFeature, blade])
   );
   if (!diff) return [];
 
@@ -62,36 +74,111 @@ export function splitTerritoryByLine(
     return [diff.geometry];
   }
   if (diff.geometry.type === 'MultiPolygon') {
-    return diff.geometry.coordinates.map((coords) => ({
-      type: 'Polygon',
-      coordinates: coords,
-    }));
+    return diff.geometry.coordinates
+      .map(
+        (coords): Polygon => ({
+          type: 'Polygon',
+          coordinates: coords,
+        })
+      )
+      .filter((poly) => turf.area(turf.feature(poly)) > 1_000_000); // 1 km² 미만 미세 파편 제거
   }
   return [];
 }
 
 /**
- * Section 3.2: 자석 스내핑(Snapping) — 커서 좌표를 인접 국경선/해안선/강줄기에 스냅
+ * 활성 영토 키프레임들의 외곽 국경선을 LineString 목록으로 추출 (스내핑 기준선용)
+ */
+export function extractBorderLines(
+  keyframes: TerritoryKeyframe[],
+  excludeKeyframeId?: string
+): Feature<LineString>[] {
+  const lines: Feature<LineString>[] = [];
+  for (const kf of keyframes) {
+    if (kf.id === excludeKeyframeId) continue;
+    const converted = turf.polygonToLine(turf.feature(kf.geometry));
+    if (converted.type === 'Feature') {
+      if (converted.geometry.type === 'LineString') {
+        lines.push(converted as Feature<LineString>);
+      } else if (converted.geometry.type === 'MultiLineString') {
+        for (const coords of converted.geometry.coordinates) {
+          lines.push(turf.lineString(coords));
+        }
+      }
+    } else if (converted.type === 'FeatureCollection') {
+      for (const f of converted.features) {
+        if (f.geometry.type === 'LineString') {
+          lines.push(f as Feature<LineString>);
+        } else if (f.geometry.type === 'MultiLineString') {
+          for (const coords of f.geometry.coordinates) {
+            lines.push(turf.lineString(coords));
+          }
+        }
+      }
+    }
+  }
+  return lines;
+}
+
+/**
+ * Section 3.2: 자석 스내핑(Snapping) — 단일 좌표를 인접 국경선/해안선/강줄기에 스냅
  */
 export function snapCoordinateToLines(
   cursor: [number, number],
   referenceLines: Feature<LineString>[],
-  thresholdKm = 15
-): [number, number] {
+  thresholdKm = 22
+): { coord: [number, number]; snapped: boolean } {
   const pt: Feature<Point> = turf.point(cursor);
   let bestCoord: [number, number] = cursor;
   let minDistance = thresholdKm;
+  let snapped = false;
 
   for (const line of referenceLines) {
-    const snapped = turf.nearestPointOnLine(line, pt, { units: 'kilometers' });
-    const dist = snapped.properties.dist ?? Infinity;
+    const nearest = turf.nearestPointOnLine(line, pt, { units: 'kilometers' });
+    const dist = nearest.properties.dist ?? Infinity;
     if (dist < minDistance) {
       minDistance = dist;
-      bestCoord = snapped.geometry.coordinates as [number, number];
+      bestCoord = nearest.geometry.coordinates as [number, number];
+      snapped = true;
     }
   }
 
-  return bestCoord;
+  return { coord: bestCoord, snapped };
+}
+
+/**
+ * 새로 그린 폴리곤의 모든 정점을 인접 국경선에 자석 스내핑하여 틈새/겹침 방지
+ */
+export function snapPolygonToLines(
+  polygon: Polygon,
+  referenceLines: Feature<LineString>[],
+  thresholdKm = 22
+): { polygon: Polygon; snappedCount: number } {
+  if (referenceLines.length === 0) {
+    return { polygon, snappedCount: 0 };
+  }
+
+  let snappedCount = 0;
+  const newCoordinates = polygon.coordinates.map((ring) => {
+    const snappedRing = ring.slice(0, -1).map((pos) => {
+      const res = snapCoordinateToLines(
+        [pos[0], pos[1]],
+        referenceLines,
+        thresholdKm
+      );
+      if (res.snapped) snappedCount += 1;
+      return res.coord;
+    });
+    if (snappedRing.length > 0) {
+      snappedRing.push([...snappedRing[0]]);
+    }
+    return snappedRing;
+  });
+
+  return {
+    polygon: { type: 'Polygon', coordinates: newCoordinates },
+    snappedCount,
+  };
 }
 
 /**
@@ -99,7 +186,7 @@ export function snapCoordinateToLines(
  */
 export function simplifyTerritory(
   geometry: TerritoryGeometry,
-  tolerance = 0.01
+  tolerance = 0.025
 ): TerritoryGeometry {
   const simplified = turf.simplify(turf.feature(geometry), {
     tolerance,
@@ -116,4 +203,18 @@ export function computeLabelAnchor(
 ): [number, number] {
   const center = turf.centroid(turf.feature(geometry));
   return center.geometry.coordinates as [number, number];
+}
+
+export function countPolygonVertices(geometry: TerritoryGeometry): number {
+  if (geometry.type === 'Polygon') {
+    return geometry.coordinates.reduce(
+      (sum, ring) => sum + Math.max(0, ring.length - 1),
+      0
+    );
+  }
+  return geometry.coordinates.reduce(
+    (sum, poly) =>
+      sum + poly.reduce((s, ring) => s + Math.max(0, ring.length - 1), 0),
+    0
+  );
 }

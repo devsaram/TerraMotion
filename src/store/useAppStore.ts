@@ -23,8 +23,13 @@ interface AppState {
 
   // Editor project mutations
   updateProjectTitle: (title: string) => void;
+  addEntity: (entity: Entity) => void;
   updateEntity: (entityId: string, patch: Partial<Entity>) => void;
   upsertTerritoryKeyframe: (keyframe: TerritoryKeyframe) => void;
+  replaceTerritoryKeyframes: (
+    removeIds: string[],
+    addKeyframes: TerritoryKeyframe[]
+  ) => void;
   deleteTerritoryKeyframe: (keyframeId: string) => void;
   forkProjectToEditor: () => void;
 }
@@ -59,6 +64,14 @@ export const useAppStore = create<AppState>((set, get) => ({
       project: { ...state.project, title },
     })),
 
+  addEntity: (entity) =>
+    set((state) => ({
+      project: {
+        ...state.project,
+        entities: [...state.project.entities, entity],
+      },
+    })),
+
   updateEntity: (entityId, patch) =>
     set((state) => ({
       project: {
@@ -80,6 +93,25 @@ export const useAppStore = create<AppState>((set, get) => ({
           )
         : [...state.project.territoryKeyframes, keyframe];
       return { project: { ...state.project, territoryKeyframes } };
+    }),
+
+  replaceTerritoryKeyframes: (removeIds, addKeyframes) =>
+    set((state) => {
+      const removeSet = new Set(removeIds);
+      return {
+        project: {
+          ...state.project,
+          territoryKeyframes: [
+            ...state.project.territoryKeyframes.filter(
+              (kf) => !removeSet.has(kf.id)
+            ),
+            ...addKeyframes,
+          ],
+        },
+        selection: addKeyframes[0]
+          ? { kind: 'territory', id: addKeyframes[0].id }
+          : null,
+      };
     }),
 
   deleteTerritoryKeyframe: (keyframeId) =>

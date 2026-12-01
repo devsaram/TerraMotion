@@ -51,7 +51,7 @@ export function App() {
 
   if (mode === 'editor') {
     return (
-      <EditorLayout>
+      <EditorLayout mapController={mapController}>
         <MapCanvas
           onControllerReady={setMapController}
           onQuizTerritoryPick={handleQuizTerritoryPick}

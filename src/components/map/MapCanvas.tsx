@@ -1,8 +1,16 @@
 import { useEffect, useRef } from 'react';
-import type { Polygon } from 'geojson';
+import type { LineString, Polygon } from 'geojson';
 import { MapController } from '@/engine/map/MapController';
 import { TimelineLoop } from '@/engine/animation/TimelineLoop';
-import { computeLabelAnchor } from '@/engine/gis/spatialOps';
+import {
+  computeLabelAnchor,
+  countPolygonVertices,
+  extractBorderLines,
+  mergeTerritories,
+  simplifyTerritory,
+  snapPolygonToLines,
+  splitTerritoryByLine,
+} from '@/engine/gis/spatialOps';
 import {
   useAppStore,
   useEditorStore,
@@ -10,11 +18,20 @@ import {
   useQuizStore,
   useTimelineStore,
 } from '@/store';
-import type { SelectionTarget } from '@/types';
+import type { SelectionTarget, TerritoryKeyframe } from '@/types';
 
 interface MapCanvasProps {
   onControllerReady?: (controller: MapController | null) => void;
   onQuizTerritoryPick?: (keyframeId: string) => void;
+}
+
+function flashEditorToast(msg: string) {
+  useEditorStore.getState().setStatusMessage(msg);
+  window.setTimeout(() => {
+    if (useEditorStore.getState().statusMessage === msg) {
+      useEditorStore.getState().setStatusMessage(null);
+    }
+  }, 3200);
 }
 
 export function MapCanvas({
@@ -48,6 +65,11 @@ export function MapCanvas({
   const hiddenEntityIds = useLayerStore((s) => s.hiddenEntityIds);
 
   const activeTool = useEditorStore((s) => s.activeTool);
+  const snappingEnabled = useEditorStore((s) => s.snappingEnabled);
+  const mergeCandidateIds = useEditorStore((s) => s.mergeCandidateIds);
+  const editingVerticesKeyframeId = useEditorStore(
+    (s) => s.editingVerticesKeyframeId
+  );
   const quizIndex = useQuizStore((s) => s.currentIndex);
 
   // 1. Mount MapController once
@@ -58,6 +80,7 @@ export function MapCanvas({
       onSelectFeature: (target: SelectionTarget) => {
         const appState = useAppStore.getState();
         const timelineState = useTimelineStore.getState();
+        const editorState = useEditorStore.getState();
 
         // 퀴즈 모드: 영토 클릭 판정
         if (appState.mode === 'quiz') {
@@ -74,28 +97,176 @@ export function MapCanvas({
           return;
         }
 
-        // 에디터 모드: 객체 선택 (인스펙터 표시)
+        // 에디터 모드: 잠긴 세력은 편집 차단
+        if (target.kind === 'territory') {
+          const kf = appState.project.territoryKeyframes.find(
+            (k) => k.id === target.id
+          );
+          if (
+            kf &&
+            useLayerStore.getState().lockedEntityIds.includes(kf.entityId)
+          ) {
+            flashEditorToast('잠금 상태인 세력은 편집할 수 없습니다.');
+            return;
+          }
+
+          // Merge(합치기) 모드: 2개 영토 선택 시 Turf.js Boolean Union 실행
+          if (editorState.activeTool === 'merge') {
+            const nextCandidates = editorState.toggleMergeCandidate(target.id);
+            if (nextCandidates.length === 1) {
+              flashEditorToast('병합할 두 번째 인접 영토를 클릭하세요 (1/2)');
+              return;
+            }
+            if (nextCandidates.length === 2) {
+              const kfA = appState.project.territoryKeyframes.find(
+                (k) => k.id === nextCandidates[0]
+              );
+              const kfB = appState.project.territoryKeyframes.find(
+                (k) => k.id === nextCandidates[1]
+              );
+              if (kfA && kfB) {
+                const mergedGeom = mergeTerritories(kfA.geometry, kfB.geometry);
+                if (mergedGeom) {
+                  editorState.pushUndoSnapshot(appState.project);
+                  const mergedKeyframe: TerritoryKeyframe = {
+                    ...kfA,
+                    id: `kf-merged-${Date.now()}`,
+                    startTime: Math.min(kfA.startTime, kfB.startTime),
+                    endTime: Math.max(kfA.endTime, kfB.endTime),
+                    geometry: mergedGeom,
+                    labelAnchor: computeLabelAnchor(mergedGeom),
+                  };
+                  appState.replaceTerritoryKeyframes(
+                    [kfA.id, kfB.id],
+                    [mergedKeyframe]
+                  );
+                  editorState.clearMergeCandidates();
+                  flashEditorToast('선택한 2개 영토가 하나로 병합되었습니다.');
+                } else {
+                  editorState.clearMergeCandidates();
+                  flashEditorToast('영토 병합에 실패했습니다.');
+                }
+              }
+              return;
+            }
+          }
+        }
+
+        // 에디터 기본 선택 모드
         appState.selectTarget(target, false);
       },
-      onDrawPolygonComplete: (polygon: Polygon) => {
+
+      onDrawPolygonComplete: (polygon: Polygon, sourceMode) => {
         const appState = useAppStore.getState();
         if (appState.mode !== 'editor') return;
 
-        const firstEntity = appState.project.entities[0];
-        if (!firstEntity) return;
-
+        const editorState = useEditorStore.getState();
         const now = Math.round(useTimelineStore.getState().currentTime);
-        useEditorStore.getState().pushUndoSnapshot(appState.project);
-        appState.upsertTerritoryKeyframe({
+        const targetEntity =
+          appState.project.entities.find(
+            (e) => e.id === editorState.activeEntityId
+          ) ?? appState.project.entities[0];
+        if (!targetEntity) return;
+
+        let finalPolygon: Polygon = polygon;
+        const notes: string[] = [];
+
+        // 1) 자유곡선(Freehand) 자동 정점 단순화 (Section 3.2)
+        if (sourceMode === 'freehand') {
+          const beforeCount = countPolygonVertices(finalPolygon);
+          const simplified = simplifyTerritory(
+            finalPolygon,
+            editorState.freehandSimplifyTolerance
+          );
+          if (simplified.type === 'Polygon') {
+            finalPolygon = simplified;
+            const afterCount = countPolygonVertices(finalPolygon);
+            notes.push(`정점 단순화 ${beforeCount}→${afterCount}`);
+          }
+        }
+
+        // 2) 인접 국경선 자석 스내핑 적용 (Section 3.2)
+        if (editorState.snappingEnabled) {
+          const activeKeyframes = appState.project.territoryKeyframes.filter(
+            (kf) => kf.startTime <= now && now <= kf.endTime
+          );
+          const refLines = extractBorderLines(activeKeyframes);
+          const snapped = snapPolygonToLines(finalPolygon, refLines, 22);
+          finalPolygon = snapped.polygon;
+          if (snapped.snappedCount > 0) {
+            notes.push(`국경 스냅 ${snapped.snappedCount}점`);
+          }
+        }
+
+        const newKf: TerritoryKeyframe = {
           id: `kf-custom-${Date.now()}`,
-          entityId: firstEntity.id,
+          entityId: targetEntity.id,
           startTime: now,
-          endTime: Math.min(appState.project.timeRange.end, now + 50),
-          geometry: polygon,
+          endTime: Math.min(appState.project.timeRange.end, now + 60),
+          geometry: finalPolygon,
           status: 'CORE',
           transitionType: 'MORPH',
-          labelAnchor: computeLabelAnchor(polygon),
+          labelAnchor: computeLabelAnchor(finalPolygon),
+        };
+
+        editorState.pushUndoSnapshot(appState.project);
+        appState.upsertTerritoryKeyframe(newKf);
+        appState.selectTarget({ kind: 'territory', id: newKf.id }, false);
+        flashEditorToast(
+          `${targetEntity.name} 영토 생성 완료${notes.length > 0 ? ` (${notes.join(', ')})` : ''}`
+        );
+      },
+
+      onDrawLineComplete: (line: LineString) => {
+        const appState = useAppStore.getState();
+        const editorState = useEditorStore.getState();
+        if (appState.mode !== 'editor' || editorState.activeTool !== 'split') {
+          return;
+        }
+
+        const now = useTimelineStore.getState().currentTime;
+        const lockedSet = new Set(useLayerStore.getState().lockedEntityIds);
+        const activeKeyframes = appState.project.territoryKeyframes.filter(
+          (kf) =>
+            kf.startTime <= now &&
+            now <= kf.endTime &&
+            !lockedSet.has(kf.entityId)
+        );
+
+        // 현재 선택된 영토가 있으면 우선 시도, 없으면 활성 영토 중 절단선과 교차하는 첫 영토 분할
+        const orderedTargets = [...activeKeyframes].sort((a, b) => {
+          const selId =
+            appState.selection?.kind === 'territory'
+              ? appState.selection.id
+              : null;
+          if (a.id === selId) return -1;
+          if (b.id === selId) return 1;
+          return 0;
         });
+
+        for (const targetKf of orderedTargets) {
+          const pieces = splitTerritoryByLine(targetKf.geometry, line);
+          if (pieces.length >= 2) {
+            editorState.pushUndoSnapshot(appState.project);
+            const newKeyframes: TerritoryKeyframe[] = pieces.map(
+              (poly, idx) => ({
+                ...targetKf,
+                id: `${targetKf.id}-split-${Date.now()}-${idx}`,
+                geometry: poly,
+                labelAnchor: computeLabelAnchor(poly),
+              })
+            );
+            appState.replaceTerritoryKeyframes([targetKf.id], newKeyframes);
+            flashEditorToast(
+              `영토가 ${pieces.length}개 구역으로 분할되었습니다.`
+            );
+            return;
+          }
+        }
+
+        flashEditorToast(
+          '절단선이 영토를 완전히 가로지르지 않아 분할되지 않았습니다.'
+        );
       },
     });
 
@@ -123,7 +294,7 @@ export function MapCanvas({
     );
   }, [baseMapStyle, showModernOverlay, showTerrain]);
 
-  // 3. Sync layers, time, and camera to MapController
+  // 3. Sync layers, time, snapping, and camera to MapController
   useEffect(() => {
     const activeQuiz =
       mode === 'quiz' ? project.quizItems[quizIndex] : undefined;
@@ -133,6 +304,11 @@ export function MapCanvas({
       activeQuiz?.hiddenLayers.includes('eventPins') ?? false;
     const hideBattleLabelsInQuiz =
       activeQuiz?.hiddenLayers.includes('battleLabels') ?? false;
+
+    const snappingActive =
+      mode === 'editor' &&
+      snappingEnabled &&
+      (activeTool === 'pen' || activeTool === 'freehand');
 
     controllerRef.current?.syncState({
       project,
@@ -147,6 +323,8 @@ export function MapCanvas({
       hiddenEntityIds,
       selectedKeyframeId:
         selection?.kind === 'territory' ? selection.id : null,
+      mergeCandidateIds: mode === 'editor' ? mergeCandidateIds : [],
+      snappingActive,
       applyCameraScript:
         mode === 'viewer' && cameraScriptingEnabled && isPlaying && !isScrubbing,
     });
@@ -162,27 +340,40 @@ export function MapCanvas({
     showEventPins,
     hiddenEntityIds,
     selection,
+    mergeCandidateIds,
+    snappingEnabled,
+    activeTool,
     cameraScriptingEnabled,
     isPlaying,
     isScrubbing,
     quizIndex,
   ]);
 
-  // 4. Sync Terra Draw mode (Editor or DRAW_BORDER quiz)
+  // 4. Sync Terra Draw mode (Editor tools or DRAW_BORDER quiz)
   useEffect(() => {
     const activeQuiz =
       mode === 'quiz' ? project.quizItems[quizIndex] : undefined;
     const isDrawQuiz = activeQuiz?.type === 'DRAW_BORDER';
 
     if (mode === 'editor') {
-      const drawTools = activeTool === 'pen' || activeTool === 'freehand' || activeTool === 'select';
-      controllerRef.current?.setDrawMode(drawTools, activeTool);
+      const needsDraw =
+        activeTool === 'pen' ||
+        activeTool === 'freehand' ||
+        activeTool === 'split' ||
+        editingVerticesKeyframeId !== null;
+      controllerRef.current?.setDrawMode(needsDraw, activeTool);
     } else if (isDrawQuiz) {
       controllerRef.current?.setDrawMode(true, 'pen');
     } else {
       controllerRef.current?.setDrawMode(false);
     }
-  }, [mode, activeTool, project.quizItems, quizIndex]);
+  }, [
+    mode,
+    activeTool,
+    editingVerticesKeyframeId,
+    project.quizItems,
+    quizIndex,
+  ]);
 
   // 5. Timeline requestAnimationFrame playback loop
   useEffect(() => {

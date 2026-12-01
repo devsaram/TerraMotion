@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import {
   Download,
   Eye,
@@ -7,7 +7,7 @@ import {
   Undo2,
   Upload,
 } from 'lucide-react';
-import { useAppStore, useEditorStore } from '@/store';
+import { useAppStore, useEditorStore, useTimelineStore } from '@/store';
 import {
   exportProjectToJson,
   importProjectFromFile,
@@ -24,10 +24,26 @@ export function EditorHeader() {
 
   const saveStatus = useEditorStore((s) => s.saveStatus);
   const setSaveStatus = useEditorStore((s) => s.setSaveStatus);
+  const setActiveEntityId = useEditorStore((s) => s.setActiveEntityId);
+  const setStatusMessage = useEditorStore((s) => s.setStatusMessage);
   const undoStack = useEditorStore((s) => s.undoStack);
   const redoStack = useEditorStore((s) => s.redoStack);
   const popUndo = useEditorStore((s) => s.popUndo);
   const popRedo = useEditorStore((s) => s.popRedo);
+
+  const setTimeRange = useTimelineStore((s) => s.setTimeRange);
+  const jumpToTime = useTimelineStore((s) => s.jumpToTime);
+
+  // 자동 저장 (변경 감지 후 1.2초 디바운스)
+  useEffect(() => {
+    if (saveStatus !== 'unsaved') return;
+    const timer = window.setTimeout(() => {
+      setSaveStatus('saving');
+      saveProjectToLocalStorage(useAppStore.getState().project);
+      window.setTimeout(() => setSaveStatus('saved'), 220);
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [project, saveStatus, setSaveStatus]);
 
   const handleUndo = () => {
     const prev = popUndo(project);
@@ -42,7 +58,11 @@ export function EditorHeader() {
   const handlePublish = () => {
     setSaveStatus('saving');
     saveProjectToLocalStorage(project);
-    setTimeout(() => setSaveStatus('saved'), 250);
+    setTimeout(() => {
+      setSaveStatus('saved');
+      setStatusMessage('프로젝트가 로컬 저장소에 저장되었습니다.');
+      window.setTimeout(() => setStatusMessage(null), 2500);
+    }, 200);
   };
 
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -51,7 +71,14 @@ export function EditorHeader() {
     try {
       const loaded = await importProjectFromFile(file);
       setProject(loaded);
+      setTimeRange(loaded.timeRange);
+      jumpToTime(loaded.timeRange.start);
+      if (loaded.entities[0]) {
+        setActiveEntityId(loaded.entities[0].id);
+      }
       setSaveStatus('saved');
+      setStatusMessage(`"${loaded.title}" 프로젝트를 불러왔습니다.`);
+      window.setTimeout(() => setStatusMessage(null), 2800);
     } catch (err) {
       alert(err instanceof Error ? err.message : '불러오기에 실패했습니다.');
     } finally {
@@ -74,9 +101,17 @@ export function EditorHeader() {
           }}
           className="w-72 rounded bg-transparent px-1.5 py-1 text-sm font-semibold text-white hover:bg-slate-900 focus:bg-slate-900 focus:outline-none"
         />
-        <span className="text-xs text-slate-400">
+        <span
+          className={`rounded-full px-2 py-0.5 text-[11px] ${
+            saveStatus === 'saved'
+              ? 'bg-emerald-500/10 text-emerald-400'
+              : saveStatus === 'saving'
+                ? 'bg-sky-500/10 text-sky-300'
+                : 'bg-amber-500/10 text-amber-300'
+          }`}
+        >
           {saveStatus === 'saved'
-            ? '저장됨'
+            ? '자동 저장됨'
             : saveStatus === 'saving'
               ? '저장 중...'
               : '변경사항 있음'}
@@ -89,7 +124,7 @@ export function EditorHeader() {
           onClick={handleUndo}
           disabled={undoStack.length === 0}
           className="rounded-md p-1.5 text-slate-300 hover:bg-slate-800 disabled:opacity-30"
-          title="실행 취소 (Undo)"
+          title="실행 취소 (Cmd/Ctrl+Z)"
         >
           <Undo2 className="h-4 w-4" />
         </button>
@@ -98,7 +133,7 @@ export function EditorHeader() {
           onClick={handleRedo}
           disabled={redoStack.length === 0}
           className="rounded-md p-1.5 text-slate-300 hover:bg-slate-800 disabled:opacity-30"
-          title="다시 실행 (Redo)"
+          title="다시 실행 (Cmd/Ctrl+Shift+Z)"
         >
           <Redo2 className="h-4 w-4" />
         </button>
@@ -118,7 +153,7 @@ export function EditorHeader() {
           className="flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
         >
           <Upload className="h-3.5 w-3.5" />
-          불러오기
+          JSON 불러오기
         </button>
         <button
           type="button"
@@ -143,7 +178,7 @@ export function EditorHeader() {
           className="flex items-center gap-1.5 rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-300"
         >
           <Share2 className="h-3.5 w-3.5" />
-          배포/공유
+          저장/배포
         </button>
       </div>
     </header>

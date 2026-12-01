@@ -27,6 +27,7 @@ export interface TerritoryRenderOptions {
   showLabels: boolean;
   selectedKeyframeId?: string | null;
   hoveredKeyframeId?: string | null;
+  mergeCandidateIds?: string[];
 }
 
 /**
@@ -246,6 +247,9 @@ export class TerritoryLayer {
       const entity = entityMap.get(kf.entityId);
       if (!entity) continue;
 
+      const isMergeCandidate =
+        options.mergeCandidateIds?.includes(kf.id) ?? false;
+
       const props: Record<string, unknown> = {
         keyframeId: kf.id,
         entityId: entity.id,
@@ -253,7 +257,7 @@ export class TerritoryLayer {
         shortName: entity.shortName,
         color: entity.color,
         status: kf.status,
-        selected: options.selectedKeyframeId === kf.id,
+        selected: options.selectedKeyframeId === kf.id || isMergeCandidate,
         hovered: options.hoveredKeyframeId === kf.id,
       };
       if (kf.opacity !== undefined) {

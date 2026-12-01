@@ -1,5 +1,5 @@
-import maplibregl, { type Map as MapLibreMap } from 'maplibre-gl';
-import type { Polygon } from 'geojson';
+import maplibregl, { type GeoJSONSource, type Map as MapLibreMap } from 'maplibre-gl';
+import type { LineString, Polygon } from 'geojson';
 import type {
   BaseMapStyleId,
   HistoricalTimestamp,
@@ -16,11 +16,22 @@ import { BATTLE_NODE_LAYER_ID, BattleLayer } from './layers/BattleLayer';
 import { EVENT_PIN_LAYER_ID, EventPinLayer } from './layers/EventPinLayer';
 import { CityLayer } from './layers/CityLayer';
 import { TerraDrawManager } from '@/engine/gis/TerraDrawManager';
+import {
+  extractBorderLines,
+  snapCoordinateToLines,
+} from '@/engine/gis/spatialOps';
 import { interpolateCamera } from '@/engine/animation/cameraScripting';
+
+const SNAP_INDICATOR_SOURCE_ID = 'terramotion-snap-indicator';
+const SNAP_INDICATOR_LAYER_ID = 'terramotion-snap-indicator-circle';
 
 export interface MapControllerCallbacks {
   onSelectFeature?: (target: SelectionTarget) => void;
-  onDrawPolygonComplete?: (polygon: Polygon) => void;
+  onDrawPolygonComplete?: (
+    polygon: Polygon,
+    sourceMode: 'pen' | 'freehand'
+  ) => void;
+  onDrawLineComplete?: (line: LineString) => void;
 }
 
 export interface MapSyncPayload {
@@ -35,6 +46,8 @@ export interface MapSyncPayload {
   showBattleLabels?: boolean;
   hiddenEntityIds: string[];
   selectedKeyframeId?: string | null;
+  mergeCandidateIds?: string[];
+  snappingActive?: boolean;
   applyCameraScript: boolean;
 }
 
@@ -87,8 +100,13 @@ export class MapController {
       this.isLoaded = true;
       this.initCustomLayers();
       this.bindInteractions();
-      this.drawManager.attach(this.map, (polygon) => {
-        this.callbacks.onDrawPolygonComplete?.(polygon);
+      this.drawManager.attach(this.map, {
+        onPolygonComplete: (polygon, sourceMode) => {
+          this.callbacks.onDrawPolygonComplete?.(polygon, sourceMode);
+        },
+        onLineComplete: (line) => {
+          this.callbacks.onDrawLineComplete?.(line);
+        },
       });
       if (this.pendingSync) {
         this.syncState(this.pendingSync);
@@ -102,6 +120,27 @@ export class MapController {
     this.cityLayer.init();
     this.battleLayer.init();
     this.eventPinLayer.init();
+
+    // 자석 스내핑 가이드 포인트 레이어
+    if (!this.map.getSource(SNAP_INDICATOR_SOURCE_ID)) {
+      this.map.addSource(SNAP_INDICATOR_SOURCE_ID, {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+      });
+    }
+    if (!this.map.getLayer(SNAP_INDICATOR_LAYER_ID)) {
+      this.map.addLayer({
+        id: SNAP_INDICATOR_LAYER_ID,
+        type: 'circle',
+        source: SNAP_INDICATOR_SOURCE_ID,
+        paint: {
+          'circle-radius': 6,
+          'circle-color': '#38bdf8',
+          'circle-stroke-width': 2.5,
+          'circle-stroke-color': '#ffffff',
+        },
+      });
+    }
   }
 
   private bindInteractions(): void {
@@ -184,6 +223,45 @@ export class MapController {
         }
       }
     });
+
+    // 에디터 스내핑 가이드라인/포인트 실시간 표시
+    this.map.on('mousemove', (e) => {
+      const payload = this.lastSyncPayload;
+      const snapSource = this.map.getSource(SNAP_INDICATOR_SOURCE_ID) as
+        | GeoJSONSource
+        | undefined;
+      if (!snapSource) return;
+
+      if (!payload?.snappingActive) {
+        snapSource.setData({ type: 'FeatureCollection', features: [] });
+        return;
+      }
+
+      const activeKeyframes = payload.project.territoryKeyframes.filter(
+        (kf) =>
+          kf.startTime <= payload.currentTime &&
+          payload.currentTime <= kf.endTime
+      );
+      const borderLines = extractBorderLines(activeKeyframes);
+      const result = snapCoordinateToLines(
+        [e.lngLat.lng, e.lngLat.lat],
+        borderLines,
+        22
+      );
+
+      snapSource.setData({
+        type: 'FeatureCollection',
+        features: result.snapped
+          ? [
+              {
+                type: 'Feature',
+                geometry: { type: 'Point', coordinates: result.coord },
+                properties: {},
+              },
+            ]
+          : [],
+      });
+    });
   }
 
   private refreshTerritoryLayer(payload: MapSyncPayload): void {
@@ -195,6 +273,7 @@ export class MapController {
       showLabels: payload.showEntityLabels,
       selectedKeyframeId: payload.selectedKeyframeId,
       hoveredKeyframeId: this.hoveredKeyframeId,
+      mergeCandidateIds: payload.mergeCandidateIds,
     });
   }
 
@@ -292,6 +371,19 @@ export class MapController {
 
   public getLatestDrawnPolygon(): Polygon | null {
     return this.drawManager.getLatestPolygon();
+  }
+
+  public startVertexEdit(polygon: Polygon): void {
+    if (!this.isLoaded) return;
+    this.drawManager.loadPolygonForVertexEdit(polygon);
+  }
+
+  public finishVertexEdit(): Polygon | null {
+    return this.drawManager.finishVertexEdit();
+  }
+
+  public cancelVertexEdit(): void {
+    this.drawManager.cancelVertexEdit();
   }
 
   public clearDrawnShapes(): void {
