@@ -1,0 +1,75 @@
+import { useEffect, useState } from 'react';
+import { MapCanvas } from '@/components/map/MapCanvas';
+import { ViewerLayout } from '@/components/viewer/ViewerLayout';
+import { EditorLayout } from '@/components/editor/EditorLayout';
+import { QuizHUD } from '@/components/quiz/QuizHUD';
+import type { MapController } from '@/engine/map/MapController';
+import { useAppStore, useQuizStore, useTimelineStore } from '@/store';
+import { parseDeepLink } from '@/services/timelineBridge';
+
+export function App() {
+  const [mapController, setMapController] = useState<MapController | null>(null);
+
+  const mode = useAppStore((s) => s.mode);
+  const project = useAppStore((s) => s.project);
+  const selectTarget = useAppStore((s) => s.selectTarget);
+  const jumpToTime = useTimelineStore((s) => s.jumpToTime);
+
+  const quizIndex = useQuizStore((s) => s.currentIndex);
+  const recordResult = useQuizStore((s) => s.recordResult);
+
+  // Section 5.3: 초기 마운트 시 양방향 딥링크 쿼리 파라미터 반영 (?scenario=&time=&focus=)
+  useEffect(() => {
+    const { time, focus } = parseDeepLink();
+    if (time !== undefined) {
+      jumpToTime(time);
+    }
+    if (focus) {
+      const matchedPin = project.eventPins.find(
+        (p) => p.id === focus || p.externalTimelineEventId === focus
+      );
+      if (matchedPin) {
+        selectTarget({ kind: 'eventPin', id: matchedPin.id }, true);
+      }
+    }
+  }, [jumpToTime, project.eventPins, selectTarget]);
+
+  const handleQuizTerritoryPick = (keyframeId: string) => {
+    const activeQuiz = project.quizItems[quizIndex];
+    if (!activeQuiz || activeQuiz.type !== 'LOCATE_TERRITORY') return;
+
+    const passed = keyframeId === activeQuiz.targetKeyframeOrNodeId;
+    recordResult({
+      quizItemId: activeQuiz.id,
+      passed,
+      score: passed ? 100 : 0,
+      feedback: passed
+        ? '정답입니다! 정확한 영토를 선택했습니다.'
+        : '선택한 영역은 정답이 아닙니다.',
+    });
+  };
+
+  if (mode === 'editor') {
+    return (
+      <EditorLayout>
+        <MapCanvas
+          onControllerReady={setMapController}
+          onQuizTerritoryPick={handleQuizTerritoryPick}
+        />
+      </EditorLayout>
+    );
+  }
+
+  return (
+    <div className="relative h-full w-full">
+      <MapCanvas
+        onControllerReady={setMapController}
+        onQuizTerritoryPick={handleQuizTerritoryPick}
+      />
+      {mode === 'viewer' && <ViewerLayout mapController={mapController} />}
+      {mode === 'quiz' && <QuizHUD mapController={mapController} />}
+    </div>
+  );
+}
+
+export default App;

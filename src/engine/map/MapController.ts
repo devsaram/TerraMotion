@@ -1,0 +1,313 @@
+import maplibregl, { type Map as MapLibreMap } from 'maplibre-gl';
+import type { Polygon } from 'geojson';
+import type {
+  BaseMapStyleId,
+  HistoricalTimestamp,
+  Project,
+  SelectionTarget,
+} from '@/types';
+import type { EditorTool } from '@/store/useEditorStore';
+import { createHistoricalBasemapStyle } from './basemapStyle';
+import {
+  TERRITORY_FILL_LAYER_ID,
+  TerritoryLayer,
+} from './layers/TerritoryLayer';
+import { BATTLE_NODE_LAYER_ID, BattleLayer } from './layers/BattleLayer';
+import { EVENT_PIN_LAYER_ID, EventPinLayer } from './layers/EventPinLayer';
+import { CityLayer } from './layers/CityLayer';
+import { TerraDrawManager } from '@/engine/gis/TerraDrawManager';
+import { interpolateCamera } from '@/engine/animation/cameraScripting';
+
+export interface MapControllerCallbacks {
+  onSelectFeature?: (target: SelectionTarget) => void;
+  onDrawPolygonComplete?: (polygon: Polygon) => void;
+}
+
+export interface MapSyncPayload {
+  project: Project;
+  currentTime: HistoricalTimestamp;
+  showModernOverlay: boolean;
+  showTerrain: boolean;
+  showEntityLabels: boolean;
+  showCityLabels: boolean;
+  showBattleMarkers: boolean;
+  showEventPins: boolean;
+  showBattleLabels?: boolean;
+  hiddenEntityIds: string[];
+  selectedKeyframeId?: string | null;
+  applyCameraScript: boolean;
+}
+
+/**
+ * MapLibre GL JS 엔진 컨트롤러
+ * UI 컴포넌트(React)와 지도 렌더링 엔진 간의 결합도를 낮추기 위한 파사드 클래스.
+ */
+export class MapController {
+  private map: MapLibreMap;
+  private territoryLayer: TerritoryLayer;
+  private battleLayer: BattleLayer;
+  private eventPinLayer: EventPinLayer;
+  private cityLayer: CityLayer;
+  private drawManager: TerraDrawManager;
+  private isLoaded = false;
+  private pendingSync: MapSyncPayload | null = null;
+  private lastSyncPayload: MapSyncPayload | null = null;
+  private hoveredKeyframeId: string | null = null;
+  private currentStyleId: BaseMapStyleId;
+  private callbacks: MapControllerCallbacks;
+
+  constructor(
+    container: HTMLElement,
+    initialStyle: BaseMapStyleId,
+    callbacks: MapControllerCallbacks = {}
+  ) {
+    this.currentStyleId = initialStyle;
+    this.callbacks = callbacks;
+
+    this.map = new maplibregl.Map({
+      container,
+      style: createHistoricalBasemapStyle(initialStyle),
+      center: [127.3, 37.8],
+      zoom: 5.4,
+      attributionControl: false,
+    });
+
+    this.map.addControl(
+      new maplibregl.NavigationControl({ visualizePitch: true }),
+      'bottom-right'
+    );
+
+    this.territoryLayer = new TerritoryLayer(this.map);
+    this.battleLayer = new BattleLayer(this.map);
+    this.eventPinLayer = new EventPinLayer(this.map);
+    this.cityLayer = new CityLayer(this.map);
+    this.drawManager = new TerraDrawManager();
+
+    this.map.on('load', () => {
+      this.isLoaded = true;
+      this.initCustomLayers();
+      this.bindInteractions();
+      this.drawManager.attach(this.map, (polygon) => {
+        this.callbacks.onDrawPolygonComplete?.(polygon);
+      });
+      if (this.pendingSync) {
+        this.syncState(this.pendingSync);
+        this.pendingSync = null;
+      }
+    });
+  }
+
+  private initCustomLayers(): void {
+    this.territoryLayer.init();
+    this.cityLayer.init();
+    this.battleLayer.init();
+    this.eventPinLayer.init();
+  }
+
+  private bindInteractions(): void {
+    this.map.on('click', (e) => {
+      const battleFeatures = this.map.queryRenderedFeatures(e.point, {
+        layers: [BATTLE_NODE_LAYER_ID],
+      });
+      if (battleFeatures.length > 0) {
+        const battleId = battleFeatures[0].properties?.battleId as
+          | string
+          | undefined;
+        if (battleId) {
+          this.callbacks.onSelectFeature?.({ kind: 'battle', id: battleId });
+          return;
+        }
+      }
+
+      const pinFeatures = this.map.queryRenderedFeatures(e.point, {
+        layers: [EVENT_PIN_LAYER_ID],
+      });
+      if (pinFeatures.length > 0) {
+        const eventPinId = pinFeatures[0].properties?.eventPinId as
+          | string
+          | undefined;
+        if (eventPinId) {
+          this.callbacks.onSelectFeature?.({
+            kind: 'eventPin',
+            id: eventPinId,
+          });
+          return;
+        }
+      }
+
+      const territoryFeatures = this.map.queryRenderedFeatures(e.point, {
+        layers: [TERRITORY_FILL_LAYER_ID],
+      });
+      if (territoryFeatures.length > 0) {
+        const keyframeId = territoryFeatures[0].properties?.keyframeId as
+          | string
+          | undefined;
+        if (keyframeId) {
+          this.callbacks.onSelectFeature?.({
+            kind: 'territory',
+            id: keyframeId,
+          });
+        }
+      }
+    });
+
+    const interactiveLayers = [
+      TERRITORY_FILL_LAYER_ID,
+      BATTLE_NODE_LAYER_ID,
+      EVENT_PIN_LAYER_ID,
+    ];
+    for (const layerId of interactiveLayers) {
+      this.map.on('mouseenter', layerId, () => {
+        this.map.getCanvas().style.cursor = 'pointer';
+      });
+      this.map.on('mouseleave', layerId, () => {
+        this.map.getCanvas().style.cursor = '';
+      });
+    }
+
+    // 영토 호버 하이라이트
+    this.map.on('mousemove', TERRITORY_FILL_LAYER_ID, (e) => {
+      const kfId = (e.features?.[0]?.properties?.keyframeId as string) ?? null;
+      if (kfId !== this.hoveredKeyframeId) {
+        this.hoveredKeyframeId = kfId;
+        if (this.lastSyncPayload) {
+          this.refreshTerritoryLayer(this.lastSyncPayload);
+        }
+      }
+    });
+
+    this.map.on('mouseleave', TERRITORY_FILL_LAYER_ID, () => {
+      if (this.hoveredKeyframeId !== null) {
+        this.hoveredKeyframeId = null;
+        if (this.lastSyncPayload) {
+          this.refreshTerritoryLayer(this.lastSyncPayload);
+        }
+      }
+    });
+  }
+
+  private refreshTerritoryLayer(payload: MapSyncPayload): void {
+    this.territoryLayer.update({
+      entities: payload.project.entities,
+      keyframes: payload.project.territoryKeyframes,
+      currentTime: payload.currentTime,
+      hiddenEntityIds: payload.hiddenEntityIds,
+      showLabels: payload.showEntityLabels,
+      selectedKeyframeId: payload.selectedKeyframeId,
+      hoveredKeyframeId: this.hoveredKeyframeId,
+    });
+  }
+
+  public syncState(payload: MapSyncPayload): void {
+    this.lastSyncPayload = payload;
+    if (!this.isLoaded) {
+      this.pendingSync = payload;
+      return;
+    }
+
+    if (this.map.getLayer('modern-overlay-layer')) {
+      this.map.setLayoutProperty(
+        'modern-overlay-layer',
+        'visibility',
+        payload.showModernOverlay ? 'visible' : 'none'
+      );
+    }
+
+    if (this.map.getLayer('historical-terrain-layer')) {
+      this.map.setLayoutProperty(
+        'historical-terrain-layer',
+        'visibility',
+        payload.showTerrain ? 'visible' : 'none'
+      );
+    }
+
+    this.refreshTerritoryLayer(payload);
+
+    this.cityLayer.update({
+      cities: payload.project.cities ?? [],
+      currentTime: payload.currentTime,
+      visible: payload.showCityLabels,
+    });
+
+    this.battleLayer.update({
+      entities: payload.project.entities,
+      tacticalPaths: payload.project.tacticalPaths,
+      battleNodes: payload.project.battleNodes,
+      currentTime: payload.currentTime,
+      visible: payload.showBattleMarkers,
+      showBattleLabels: payload.showBattleLabels,
+    });
+
+    this.eventPinLayer.update({
+      eventPins: payload.project.eventPins,
+      currentTime: payload.currentTime,
+      visible: payload.showEventPins,
+    });
+
+    if (payload.applyCameraScript && payload.project.cameraKeyframes.length > 0) {
+      const cam = interpolateCamera(
+        payload.project.cameraKeyframes,
+        payload.currentTime
+      );
+      if (cam) {
+        this.map.jumpTo({
+          center: cam.center,
+          zoom: cam.zoom,
+          bearing: cam.bearing,
+          pitch: cam.pitch,
+        });
+      }
+    }
+  }
+
+  public setBaseMapStyle(
+    styleId: BaseMapStyleId,
+    showModernOverlay: boolean,
+    showTerrain: boolean
+  ): void {
+    if (this.currentStyleId === styleId) return;
+    this.currentStyleId = styleId;
+    this.isLoaded = false;
+    this.map.setStyle(
+      createHistoricalBasemapStyle(styleId, { showModernOverlay, showTerrain })
+    );
+    this.map.once('style.load', () => {
+      this.isLoaded = true;
+      this.initCustomLayers();
+      const toSync = this.pendingSync ?? this.lastSyncPayload;
+      if (toSync) {
+        this.syncState(toSync);
+        this.pendingSync = null;
+      }
+    });
+  }
+
+  public setDrawMode(enabled: boolean, tool: EditorTool = 'select'): void {
+    if (!this.isLoaded) return;
+    this.drawManager.setEnabled(enabled);
+    if (enabled) {
+      this.drawManager.setTool(tool);
+    }
+  }
+
+  public getLatestDrawnPolygon(): Polygon | null {
+    return this.drawManager.getLatestPolygon();
+  }
+
+  public clearDrawnShapes(): void {
+    this.drawManager.clear();
+  }
+
+  public flyTo(center: [number, number], zoom = 6): void {
+    this.map.flyTo({ center, zoom, duration: 900 });
+  }
+
+  public resize(): void {
+    this.map.resize();
+  }
+
+  public destroy(): void {
+    this.drawManager.destroy();
+    this.map.remove();
+  }
+}
