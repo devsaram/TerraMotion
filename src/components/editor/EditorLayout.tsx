@@ -61,8 +61,22 @@ export function EditorLayout({ mapController, children }: EditorLayoutProps) {
         case 'm':
           editor.setActiveTool('merge');
           break;
+        case 'backspace':
+        case 'delete':
+          if (editor.activeTool === 'pen') {
+            e.preventDefault();
+            mapController?.undoBezierAnchor();
+          }
+          break;
+        case 'enter':
+          if (editor.activeTool === 'pen') {
+            e.preventDefault();
+            mapController?.finishBezierPath();
+          }
+          break;
         case 'escape':
           editor.clearMergeCandidates();
+          mapController?.cancelBezierPath();
           if (editor.editingVerticesKeyframeId) {
             mapController?.cancelVertexEdit();
             editor.setEditingVerticesKeyframeId(null);
@@ -80,7 +94,7 @@ export function EditorLayout({ mapController, children }: EditorLayoutProps) {
     <div className="flex h-full w-full flex-col bg-slate-950">
       <EditorHeader />
       <div className="flex min-h-0 flex-1">
-        <EditorLeftPanel />
+        <EditorLeftPanel mapController={mapController} />
         <main className="relative min-w-0 flex-1">
           {children}
           {statusMessage && (

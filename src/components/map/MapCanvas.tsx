@@ -70,7 +70,9 @@ export function MapCanvas({
   const hiddenEntityIds = useLayerStore((s) => s.hiddenEntityIds);
 
   const activeTool = useEditorStore((s) => s.activeTool);
+  const penSubMode = useEditorStore((s) => s.penSubMode);
   const snappingEnabled = useEditorStore((s) => s.snappingEnabled);
+  const referenceImage = useEditorStore((s) => s.referenceImage);
   const mergeCandidateIds = useEditorStore((s) => s.mergeCandidateIds);
   const editingVerticesKeyframeId = useEditorStore(
     (s) => s.editingVerticesKeyframeId
@@ -84,6 +86,9 @@ export function MapCanvas({
     if (!containerRef.current) return;
 
     const controller = new MapController(containerRef.current, baseMapStyle, {
+      onReferenceImageTransform: (patch) => {
+        useEditorStore.getState().updateReferenceImage(patch);
+      },
       onSelectFeature: (target: SelectionTarget) => {
         const appState = useAppStore.getState();
         const timelineState = useTimelineStore.getState();
@@ -404,6 +409,7 @@ export function MapCanvas({
         selection?.kind === 'tacticalPath' ? selection.id : null,
       mergeCandidateIds: mode === 'editor' ? mergeCandidateIds : [],
       snappingActive,
+      referenceImage: mode === 'editor' ? referenceImage : null,
       applyCameraScript:
         mode === 'viewer' && cameraScriptingEnabled && isPlaying && !isScrubbing,
     });
@@ -422,6 +428,7 @@ export function MapCanvas({
     selection,
     mergeCandidateIds,
     snappingEnabled,
+    referenceImage,
     activeTool,
     cameraScriptingEnabled,
     isPlaying,
@@ -430,29 +437,36 @@ export function MapCanvas({
     quizResults,
   ]);
 
-  // 4. Sync Terra Draw mode (Editor tools or DRAW_BORDER quiz)
+  // 4. Sync Adobe Bezier Pen & Terra Draw modes
   useEffect(() => {
     const activeQuiz =
       mode === 'quiz' ? project.quizItems[quizIndex] : undefined;
     const isDrawQuiz = activeQuiz?.type === 'DRAW_BORDER';
 
     if (mode === 'editor') {
-      const needsDraw =
-        activeTool === 'pen' ||
-        activeTool === 'freehand' ||
-        activeTool === 'split' ||
-        activeTool === 'arrow' ||
-        activeTool === 'unit' ||
-        editingVerticesKeyframeId !== null;
-      controllerRef.current?.setDrawMode(needsDraw, activeTool, false);
+      const useBezierPen =
+        activeTool === 'pen' && editingVerticesKeyframeId === null;
+      controllerRef.current?.setBezierPenMode(useBezierPen, penSubMode);
+
+      const needsTerraDraw =
+        !useBezierPen &&
+        (activeTool === 'freehand' ||
+          activeTool === 'split' ||
+          activeTool === 'arrow' ||
+          activeTool === 'unit' ||
+          editingVerticesKeyframeId !== null);
+      controllerRef.current?.setDrawMode(needsTerraDraw, activeTool, false);
     } else if (isDrawQuiz) {
+      controllerRef.current?.setBezierPenMode(false);
       controllerRef.current?.setDrawMode(true, quizDrawTool, true);
     } else {
+      controllerRef.current?.setBezierPenMode(false);
       controllerRef.current?.setDrawMode(false);
     }
   }, [
     mode,
     activeTool,
+    penSubMode,
     editingVerticesKeyframeId,
     project.quizItems,
     quizIndex,

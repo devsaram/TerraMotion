@@ -7,23 +7,22 @@ import type {
   SelectionTarget,
   TerritoryGeometry,
 } from '@/types';
-import type { EditorTool } from '@/store/useEditorStore';
+import type {
+  EditorTool,
+  PenSubMode,
+  ReferenceImageOverlay,
+} from '@/store/useEditorStore';
 import { createHistoricalBasemapStyle } from './basemapStyle';
 import {
   TERRITORY_FILL_LAYER_ID,
   TerritoryLayer,
 } from './layers/TerritoryLayer';
-import {
-  BATTLE_NODE_LAYER_ID,
-  BattleLayer,
-  TACTICAL_PATH_DASHED_LAYER_ID,
-  TACTICAL_PATH_NAVAL_LAYER_ID,
-  TACTICAL_PATH_SOLID_LAYER_ID,
-  UNIT_MARKER_LAYER_ID,
-} from './layers/BattleLayer';
+import { BATTLE_NODE_LAYER_ID, BattleLayer, TACTICAL_PATH_DASHED_LAYER_ID, TACTICAL_PATH_NAVAL_LAYER_ID, TACTICAL_PATH_SOLID_LAYER_ID, UNIT_MARKER_LAYER_ID } from './layers/BattleLayer';
 import { EVENT_PIN_LAYER_ID, EventPinLayer } from './layers/EventPinLayer';
 import { CityLayer } from './layers/CityLayer';
+import { ImageOverlayLayer } from './layers/ImageOverlayLayer';
 import { TerraDrawManager } from '@/engine/gis/TerraDrawManager';
+import { BezierPenController } from '@/engine/gis/BezierPenController';
 import {
   extractBorderLines,
   snapCoordinateToLines,
@@ -56,6 +55,7 @@ export interface MapControllerCallbacks {
     sourceMode: 'pen' | 'freehand'
   ) => void;
   onDrawLineComplete?: (line: LineString) => void;
+  onReferenceImageTransform?: (patch: Partial<ReferenceImageOverlay>) => void;
 }
 
 export interface MapSyncPayload {
@@ -76,6 +76,7 @@ export interface MapSyncPayload {
   selectedTacticalPathId?: string | null;
   mergeCandidateIds?: string[];
   snappingActive?: boolean;
+  referenceImage?: ReferenceImageOverlay | null;
   applyCameraScript: boolean;
 }
 
@@ -89,7 +90,9 @@ export class MapController {
   private battleLayer: BattleLayer;
   private eventPinLayer: EventPinLayer;
   private cityLayer: CityLayer;
+  private imageOverlayLayer: ImageOverlayLayer;
   private drawManager: TerraDrawManager;
+  private bezierPen: BezierPenController;
   private morphManager: MorphPrecomputeManager;
   private isLoaded = false;
   private pendingSync: MapSyncPayload | null = null;
@@ -123,7 +126,15 @@ export class MapController {
     this.battleLayer = new BattleLayer(this.map);
     this.eventPinLayer = new EventPinLayer(this.map);
     this.cityLayer = new CityLayer(this.map);
+    this.imageOverlayLayer = new ImageOverlayLayer(this.map, (patch) => {
+      this.callbacks.onReferenceImageTransform?.(patch);
+    });
     this.drawManager = new TerraDrawManager();
+    this.bezierPen = new BezierPenController(this.map, {
+      onComplete: (polygon) => {
+        this.callbacks.onDrawPolygonComplete?.(polygon, 'pen');
+      },
+    });
     this.morphManager = new MorphPrecomputeManager(() => {
       if (this.isLoaded && this.lastSyncPayload) {
         this.refreshTerritoryLayer(this.lastSyncPayload);
@@ -161,6 +172,7 @@ export class MapController {
     this.cityLayer.init();
     this.battleLayer.init();
     this.eventPinLayer.init();
+    this.bezierPen.initLayers();
 
     // 자석 스내핑 가이드 포인트 레이어
     if (!this.map.getSource(SNAP_INDICATOR_SOURCE_ID)) {
@@ -438,6 +450,8 @@ export class MapController {
       );
     }
 
+    this.imageOverlayLayer.update(payload.referenceImage ?? null);
+
     this.refreshTerritoryLayer(payload);
 
     this.cityLayer.update({
@@ -592,7 +606,49 @@ export class MapController {
     this.map.resize();
   }
 
+  public setBezierPenMode(enabled: boolean, subMode: PenSubMode = 'auto'): void {
+    if (!this.isLoaded) return;
+    this.bezierPen.setSubMode(subMode);
+    this.bezierPen.setEnabled(enabled);
+  }
+
+  public undoBezierAnchor(): void {
+    this.bezierPen.undoLastAnchor();
+  }
+
+  public finishBezierPath(): boolean {
+    return this.bezierPen.finish();
+  }
+
+  public cancelBezierPath(): void {
+    this.bezierPen.cancel();
+  }
+
+  public getViewportSpan(): {
+    center: [number, number];
+    halfWidthDeg: number;
+    halfHeightDeg: number;
+  } {
+    const bounds = this.map.getBounds();
+    const center = this.map.getCenter();
+    const halfWidthDeg = Math.max(
+      0.2,
+      ((bounds.getEast() - bounds.getWest()) * 0.65) / 2
+    );
+    const halfHeightDeg = Math.max(
+      0.2,
+      ((bounds.getNorth() - bounds.getSouth()) * 0.65) / 2
+    );
+    return {
+      center: [Number(center.lng.toFixed(4)), Number(center.lat.toFixed(4))],
+      halfWidthDeg: Number(halfWidthDeg.toFixed(4)),
+      halfHeightDeg: Number(halfHeightDeg.toFixed(4)),
+    };
+  }
+
   public destroy(): void {
+    this.imageOverlayLayer.destroy();
+    this.bezierPen.destroy();
     this.morphManager.destroy();
     this.drawManager.destroy();
     this.map.remove();
