@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { Check, GitFork, HelpCircle, Link2 } from 'lucide-react';
+import { Check, FilePlus2, GitFork, HelpCircle, Link2 } from 'lucide-react';
 import { useAppStore, useQuizStore, useTimelineStore } from '@/store';
 import { buildMapDeepLink } from '@/services/timelineBridge';
+import { NewProjectModal } from '@/components/common/NewProjectModal';
 
 export function ViewerTopActions() {
   const [copied, setCopied] = useState(false);
+  const [newProjectOpen, setNewProjectOpen] = useState(false);
 
   const setMode = useAppStore((s) => s.setMode);
   const forkProjectToEditor = useAppStore((s) => s.forkProjectToEditor);
@@ -74,6 +76,18 @@ export function ViewerTopActions() {
         type="button"
         onClick={() => {
           pause();
+          setNewProjectOpen(true);
+        }}
+        className="flex items-center gap-1.5 rounded-xl border border-sky-400/50 bg-slate-900/90 px-3.5 py-2 text-sm font-medium text-sky-300 shadow-xl backdrop-blur-md transition hover:bg-slate-800"
+      >
+        <FilePlus2 className="h-4 w-4" />
+        새 백지 프로젝트
+      </button>
+
+      <button
+        type="button"
+        onClick={() => {
+          pause();
           forkProjectToEditor();
         }}
         className="flex items-center gap-1.5 rounded-xl border border-amber-400/50 bg-slate-900/90 px-3.5 py-2 text-sm font-medium text-amber-300 shadow-xl backdrop-blur-md transition hover:bg-slate-800"
@@ -81,6 +95,11 @@ export function ViewerTopActions() {
         <GitFork className="h-4 w-4" />
         이 지도를 기반으로 편집(포크)
       </button>
+
+      <NewProjectModal
+        open={newProjectOpen}
+        onClose={() => setNewProjectOpen(false)}
+      />
     </div>
   );
 }

@@ -1,4 +1,42 @@
-import type { Project } from '@/types';
+import type { Project, TimeRange } from '@/types';
+
+/**
+ * 백지 프로젝트 생성 팩토리
+ * - 사용자가 샘플 없이 처음부터 새 역사 지도를 제작할 수 있도록 빈 시나리오 구성
+ */
+export function createBlankProject(options?: {
+  title?: string;
+  timeRange?: TimeRange;
+}): Project {
+  const timeRange = options?.timeRange ?? { start: 1, end: 1000 };
+  const starterEntityId = `entity-${Date.now()}`;
+  return {
+    id: `blank-project-${Date.now()}`,
+    title: options?.title?.trim() || '새 역사 지도 프로젝트',
+    description: '',
+    timeRange,
+    baseMapStyle: 'historical-terrain',
+    defaultSpeed: Math.max(1, Math.round((timeRange.end - timeRange.start) / 30)),
+    entities: [
+      {
+        id: starterEntityId,
+        name: '세력 1',
+        shortName: '세력1',
+        color: '#ef4444',
+        lifespan: { ...timeRange },
+        description: '',
+      },
+    ],
+    territoryKeyframes: [],
+    cameraKeyframes: [],
+    campaigns: [],
+    tacticalPaths: [],
+    battleNodes: [],
+    eventPins: [],
+    cities: [],
+    quizItems: [],
+  };
+}
 
 /**
  * Phase 1 검증용 샘플 시나리오: 한반도 삼국시대 영토 변화 (서기 370년 ~ 668년)

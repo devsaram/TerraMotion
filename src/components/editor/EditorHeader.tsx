@@ -1,7 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Download,
   Eye,
+  FilePlus2,
   PackageCheck,
   Redo2,
   Share2,
@@ -16,9 +17,11 @@ import {
   saveProjectToIndexedDBCache,
   saveProjectToLocalStorage,
 } from '@/services/projectStorage';
+import { NewProjectModal } from '@/components/common/NewProjectModal';
 
 export function EditorHeader() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [newProjectOpen, setNewProjectOpen] = useState(false);
 
   const project = useAppStore((s) => s.project);
   const setProject = useAppStore((s) => s.setProject);
@@ -134,6 +137,18 @@ export function EditorHeader() {
       <div className="flex items-center gap-1.5">
         <button
           type="button"
+          onClick={() => setNewProjectOpen(true)}
+          className="flex items-center gap-1 rounded-md border border-sky-500/40 bg-sky-500/10 px-2.5 py-1.5 text-xs font-medium text-sky-300 hover:bg-sky-500/20"
+          title="새 백지 프로젝트 만들기 또는 예시 불러오기"
+        >
+          <FilePlus2 className="h-3.5 w-3.5" />
+          새 프로젝트
+        </button>
+
+        <div className="mx-1 h-5 w-px bg-slate-800" />
+
+        <button
+          type="button"
           onClick={handleUndo}
           disabled={undoStack.length === 0}
           className="rounded-md p-1.5 text-slate-300 hover:bg-slate-800 disabled:opacity-30"
@@ -203,6 +218,11 @@ export function EditorHeader() {
           저장/배포
         </button>
       </div>
+
+      <NewProjectModal
+        open={newProjectOpen}
+        onClose={() => setNewProjectOpen(false)}
+      />
     </header>
   );
 }

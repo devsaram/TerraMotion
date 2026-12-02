@@ -9,7 +9,8 @@ import type {
   TacticalPath,
   TerritoryKeyframe,
 } from '@/types';
-import { SAMPLE_PROJECT } from '@/data/sampleScenario';
+import { createBlankProject, SAMPLE_PROJECT } from '@/data/sampleScenario';
+import type { TimeRange } from '@/types';
 
 interface AppState {
   mode: AppMode;
@@ -26,6 +27,9 @@ interface AppState {
 
   // Editor project mutations
   updateProjectTitle: (title: string) => void;
+  updateProjectTimeRange: (timeRange: TimeRange) => void;
+  startBlankProject: (options?: { title?: string; timeRange?: TimeRange }) => Project;
+  loadSampleProject: () => Project;
   addEntity: (entity: Entity) => void;
   updateEntity: (entityId: string, patch: Partial<Entity>) => void;
   upsertTerritoryKeyframe: (keyframe: TerritoryKeyframe) => void;
@@ -72,6 +76,32 @@ export const useAppStore = create<AppState>((set, get) => ({
     set((state) => ({
       project: { ...state.project, title },
     })),
+
+  updateProjectTimeRange: (timeRange) =>
+    set((state) => ({
+      project: { ...state.project, timeRange },
+    })),
+
+  startBlankProject: (options) => {
+    const blank = createBlankProject(options);
+    set({
+      mode: 'editor',
+      project: blank,
+      selection: null,
+      drawerOpen: false,
+    });
+    return blank;
+  },
+
+  loadSampleProject: () => {
+    const sample = structuredClone(SAMPLE_PROJECT);
+    set({
+      project: sample,
+      selection: null,
+      drawerOpen: false,
+    });
+    return sample;
+  },
 
   addEntity: (entity) =>
     set((state) => ({
