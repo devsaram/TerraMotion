@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { MapCanvas } from '@/components/map/MapCanvas';
+import { StartScreen } from '@/components/home/StartScreen';
 import { ViewerLayout } from '@/components/viewer/ViewerLayout';
 import { EditorLayout } from '@/components/editor/EditorLayout';
 import { QuizHUD } from '@/components/quiz/QuizHUD';
@@ -15,6 +16,7 @@ export function App() {
   const [mapController, setMapController] = useState<MapController | null>(null);
 
   const mode = useAppStore((s) => s.mode);
+  const setMode = useAppStore((s) => s.setMode);
   const project = useAppStore((s) => s.project);
   const setProject = useAppStore((s) => s.setProject);
   const selectTarget = useAppStore((s) => s.selectTarget);
@@ -27,6 +29,10 @@ export function App() {
   // Section 5.3 & 6.4: 초기 마운트 시 딥링크 반영 + L2 IndexedDB 캐시 로드/워밍업
   useEffect(() => {
     const { scenario, time, focus } = parseDeepLink();
+
+    if (scenario || time !== undefined || focus) {
+      setMode('viewer');
+    }
 
     if (scenario) {
       loadProjectFromIndexedDBCache(scenario).then((cached) => {
@@ -78,6 +84,10 @@ export function App() {
         : '선택한 영역은 정답이 아닙니다.',
     });
   };
+
+  if (mode === 'home') {
+    return <StartScreen />;
+  }
 
   if (mode === 'editor') {
     return (

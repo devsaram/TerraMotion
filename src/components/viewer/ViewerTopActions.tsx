@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Check, FilePlus2, GitFork, HelpCircle, Link2 } from 'lucide-react';
+import { Check, FilePlus2, GitFork, HelpCircle, Home, Link2 } from 'lucide-react';
 import { useAppStore, useQuizStore, useTimelineStore } from '@/store';
 import { buildMapDeepLink } from '@/services/timelineBridge';
 import { NewProjectModal } from '@/components/common/NewProjectModal';
+import { ThemeToggleButton } from '@/components/common/ThemeToggleButton';
 
 export function ViewerTopActions() {
   const [copied, setCopied] = useState(false);
@@ -44,6 +45,20 @@ export function ViewerTopActions() {
 
   return (
     <div className="fixed top-4 right-4 z-20 flex items-center gap-2">
+      <button
+        type="button"
+        onClick={() => {
+          pause();
+          setMode('home');
+        }}
+        className="flex items-center justify-center rounded-xl border border-slate-700/80 bg-slate-900/90 p-2 text-slate-200 shadow-xl backdrop-blur-md transition hover:bg-slate-800 hover:text-amber-300"
+        title="시작화면으로 돌아가기"
+      >
+        <Home className="h-4 w-4" />
+      </button>
+
+      <ThemeToggleButton className="shadow-xl" />
+
       <button
         type="button"
         onClick={handleEnterQuiz}

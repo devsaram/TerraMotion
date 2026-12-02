@@ -4,7 +4,7 @@ export * from './campaign';
 export * from './project';
 export * from './quiz';
 
-export type AppMode = 'viewer' | 'editor' | 'quiz';
+export type AppMode = 'home' | 'viewer' | 'editor' | 'quiz';
 
 export type SelectionTarget =
   | { kind: 'entity'; id: string }

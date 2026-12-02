@@ -55,6 +55,9 @@ export function NewProjectModal({ open, onClose }: NewProjectModalProps) {
 
   const handleLoadSample = () => {
     const sample = loadSampleProject();
+    if (useAppStore.getState().mode === 'home') {
+      useAppStore.getState().setMode('viewer');
+    }
     setTimeRange(sample.timeRange);
     jumpToTime(sample.timeRange.start);
     if (sample.entities[0]) {

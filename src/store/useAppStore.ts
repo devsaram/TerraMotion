@@ -12,14 +12,29 @@ import type {
 import { createBlankProject, SAMPLE_PROJECT } from '@/data/sampleScenario';
 import type { TimeRange } from '@/types';
 
+export type AppTheme = 'dark' | 'light';
+
+const THEME_STORAGE_KEY = 'terramotion:theme';
+
+function loadInitialTheme(): AppTheme {
+  if (typeof window === 'undefined') return 'dark';
+  const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+  const theme: AppTheme = saved === 'light' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = theme;
+  return theme;
+}
+
 interface AppState {
   mode: AppMode;
+  theme: AppTheme;
   project: Project;
   selection: SelectionTarget | null;
   drawerOpen: boolean;
   searchQuery: string;
 
   setMode: (mode: AppMode) => void;
+  setTheme: (theme: AppTheme) => void;
+  toggleTheme: () => void;
   setProject: (project: Project) => void;
   selectTarget: (target: SelectionTarget | null, openDrawer?: boolean) => void;
   setDrawerOpen: (open: boolean) => void;
@@ -52,7 +67,8 @@ interface AppState {
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
-  mode: 'viewer',
+  mode: 'home',
+  theme: loadInitialTheme(),
   project: SAMPLE_PROJECT,
   selection: null,
   drawerOpen: false,
@@ -63,6 +79,19 @@ export const useAppStore = create<AppState>((set, get) => ({
       mode,
       drawerOpen: mode === 'viewer' ? get().drawerOpen : false,
     }),
+
+  setTheme: (theme) => {
+    if (typeof window !== 'undefined') {
+      document.documentElement.dataset.theme = theme;
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    }
+    set({ theme });
+  },
+
+  toggleTheme: () => {
+    const next: AppTheme = get().theme === 'dark' ? 'light' : 'dark';
+    get().setTheme(next);
+  },
 
   setProject: (project) => set({ project, selection: null, drawerOpen: false }),
 

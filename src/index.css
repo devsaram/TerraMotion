@@ -14,3 +14,63 @@ body,
 .maplibregl-canvas {
   outline: none;
 }
+
+/* ==========================================================================
+   Light Mode Theme (기본값은 Dark Mode, data-theme="light"일 때 활성화)
+   Tailwind v4의 --color-slate-* 변수를 반전해 모든 배경/테두리/투명도/호버를 일괄 전환
+   ========================================================================== */
+[data-theme='light'] {
+  color-scheme: light;
+
+  --color-slate-950: #f8fafc;
+  --color-slate-900: #ffffff;
+  --color-slate-800: #e2e8f0;
+  --color-slate-700: #cbd5e1;
+  --color-slate-600: #94a3b8;
+  --color-slate-500: #64748b;
+  --color-slate-400: #475569;
+  --color-slate-300: #334155;
+  --color-slate-200: #1e293b;
+  --color-slate-100: #0f172a;
+  --color-slate-50: #020617;
+}
+
+/* 라이트 모드에서 흰색 텍스트는 짙은 잉크색으로, 단 컬러 버튼/배지 내부는 흰색 유지 */
+[data-theme='light'] .text-white {
+  color: #0f172a;
+}
+
+[data-theme='light'] .bg-emerald-600\/90.text-white,
+[data-theme='light'] .bg-emerald-600\/90 .text-white,
+[data-theme='light'] [style*="background-color"].text-white {
+  color: #ffffff;
+}
+
+/* 밝은 강조 버튼(amber/emerald/sky) 위 텍스트는 항상 짙은 잉크색 유지 */
+[data-theme='light'] .bg-amber-400,
+[data-theme='light'] .bg-emerald-500,
+[data-theme='light'] .bg-sky-400 {
+  color: #0f172a;
+}
+
+/* 라이트 배경 위에서 파스텔 강조 텍스트의 가독성(대비) 보정 */
+[data-theme='light'] .text-amber-200,
+[data-theme='light'] .text-amber-300,
+[data-theme='light'] .text-amber-400 {
+  color: #b45309;
+}
+
+[data-theme='light'] .text-sky-300,
+[data-theme='light'] .text-sky-400 {
+  color: #0369a1;
+}
+
+[data-theme='light'] .text-emerald-300,
+[data-theme='light'] .text-emerald-400 {
+  color: #047857;
+}
+
+[data-theme='light'] .text-red-300,
+[data-theme='light'] .text-red-400 {
+  color: #dc2626;
+}

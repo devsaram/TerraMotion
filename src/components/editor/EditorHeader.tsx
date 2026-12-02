@@ -18,6 +18,8 @@ import {
   saveProjectToLocalStorage,
 } from '@/services/projectStorage';
 import { NewProjectModal } from '@/components/common/NewProjectModal';
+import { ThemeToggleButton } from '@/components/common/ThemeToggleButton';
+import { BrandLogo } from '@/components/common/BrandLogo';
 
 export function EditorHeader() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -105,9 +107,14 @@ export function EditorHeader() {
   return (
     <header className="flex h-12 shrink-0 items-center justify-between border-b border-slate-800 bg-slate-950 px-4">
       <div className="flex items-center gap-3">
-        <span className="rounded bg-amber-400 px-1.5 py-0.5 text-xs font-extrabold text-slate-950">
-          TM
-        </span>
+        <button
+          type="button"
+          onClick={() => setMode('home')}
+          className="rounded-lg p-0.5 transition hover:opacity-85"
+          title="시작화면으로 돌아가기"
+        >
+          <BrandLogo className="h-8 w-8 rounded-md" />
+        </button>
         <input
           type="text"
           value={project.title}
@@ -134,6 +141,8 @@ export function EditorHeader() {
       </div>
 
       <div className="flex items-center gap-1.5">
+        <ThemeToggleButton className="rounded-md px-2 py-1.5" />
+
         <button
           type="button"
           onClick={() => setNewProjectOpen(true)}
