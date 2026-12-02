@@ -1,4 +1,5 @@
 import type { Project, TimeRange } from '@/types';
+import { getRegionPresetById } from './regionPresets';
 
 /**
  * 백지 프로젝트 생성 팩토리
@@ -7,15 +8,22 @@ import type { Project, TimeRange } from '@/types';
 export function createBlankProject(options?: {
   title?: string;
   timeRange?: TimeRange;
+  regionId?: string;
 }): Project {
   const timeRange = options?.timeRange ?? { start: 1, end: 1000 };
+  const region = getRegionPresetById(options?.regionId);
   const starterEntityId = `entity-${Date.now()}`;
   return {
     id: `blank-project-${Date.now()}`,
-    title: options?.title?.trim() || '새 역사 지도 프로젝트',
+    title: options?.title?.trim() || `${region.label} 역사 지도`,
     description: '',
     timeRange,
     baseMapStyle: 'historical-terrain',
+    initialView: {
+      regionId: region.id,
+      center: region.center,
+      zoom: region.zoom,
+    },
     defaultSpeed: Math.max(1, Math.round((timeRange.end - timeRange.start) / 30)),
     entities: [
       {
@@ -49,6 +57,11 @@ export const SAMPLE_PROJECT: Project = {
     '백제의 전성기부터 고구려의 남진, 신라의 한강 유역 확보 및 삼국 통일 전쟁까지의 영토 변화를 담은 샘플 시나리오입니다.',
   timeRange: { start: 370, end: 668 },
   baseMapStyle: 'historical-terrain',
+  initialView: {
+    regionId: 'korea',
+    center: [127.3, 37.8],
+    zoom: 5.4,
+  },
   defaultSpeed: 12,
   entities: [
     {

@@ -104,7 +104,8 @@ export class MapController {
   constructor(
     container: HTMLElement,
     initialStyle: BaseMapStyleId,
-    callbacks: MapControllerCallbacks = {}
+    callbacks: MapControllerCallbacks = {},
+    initialView?: { center: [number, number]; zoom: number }
   ) {
     this.currentStyleId = initialStyle;
     this.callbacks = callbacks;
@@ -112,8 +113,8 @@ export class MapController {
     this.map = new maplibregl.Map({
       container,
       style: createHistoricalBasemapStyle(initialStyle),
-      center: [127.3, 37.8],
-      zoom: 5.4,
+      center: initialView?.center ?? [127.3, 37.8],
+      zoom: initialView?.zoom ?? 5.4,
       attributionControl: false,
     });
 

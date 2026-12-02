@@ -81,7 +81,7 @@ export function ViewerTopActions() {
         className="flex items-center gap-1.5 rounded-xl border border-sky-400/50 bg-slate-900/90 px-3.5 py-2 text-sm font-medium text-sky-300 shadow-xl backdrop-blur-md transition hover:bg-slate-800"
       >
         <FilePlus2 className="h-4 w-4" />
-        새 백지 프로젝트
+        새 프로젝트
       </button>
 
       <button

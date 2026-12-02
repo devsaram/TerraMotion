@@ -85,10 +85,13 @@ export function MapCanvas({
   useEffect(() => {
     if (!containerRef.current) return;
 
-    const controller = new MapController(containerRef.current, baseMapStyle, {
-      onReferenceImageTransform: (patch) => {
-        useEditorStore.getState().updateReferenceImage(patch);
-      },
+    const controller = new MapController(
+      containerRef.current,
+      baseMapStyle,
+      {
+        onReferenceImageTransform: (patch) => {
+          useEditorStore.getState().updateReferenceImage(patch);
+        },
       onSelectFeature: (target: SelectionTarget) => {
         const appState = useAppStore.getState();
         const timelineState = useTimelineStore.getState();
@@ -339,7 +342,9 @@ export function MapCanvas({
           '절단선이 영토를 완전히 가로지르지 않아 분할되지 않았습니다.'
         );
       },
-    });
+      },
+      useAppStore.getState().project.initialView
+    );
 
     controllerRef.current = controller;
     onControllerReady?.(controller);
@@ -364,6 +369,20 @@ export function MapCanvas({
       showTerrain
     );
   }, [baseMapStyle, showModernOverlay, showTerrain]);
+
+  // 2-b. 프로젝트 전환 시 초기 배경 지역(initialView)으로 지도 자동 이동
+  const lastProjectIdRef = useRef<string>(project.id);
+  useEffect(() => {
+    if (lastProjectIdRef.current !== project.id) {
+      lastProjectIdRef.current = project.id;
+      if (project.initialView) {
+        controllerRef.current?.flyTo(
+          project.initialView.center,
+          project.initialView.zoom
+        );
+      }
+    }
+  }, [project.id, project.initialView]);
 
   // 3. Sync layers, time, snapping, and camera to MapController
   useEffect(() => {

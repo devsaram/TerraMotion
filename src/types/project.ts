@@ -46,6 +46,12 @@ export interface HistoricalCity {
   isCapital?: boolean;
 }
 
+export interface ProjectInitialView {
+  regionId?: string;
+  center: [number, number]; // [lng, lat]
+  zoom: number;
+}
+
 /**
  * 3. 시나리오 (Project)
  */
@@ -55,6 +61,7 @@ export interface Project {
   description?: string;
   timeRange: TimeRange;
   baseMapStyle: BaseMapStyleId;
+  initialView?: ProjectInitialView;
   defaultSpeed: number; // 연/초 (years per second)
   entities: Entity[];
   territoryKeyframes: TerritoryKeyframe[];

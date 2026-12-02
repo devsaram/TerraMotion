@@ -1,6 +1,8 @@
 import { useState } from 'react';
-import { FilePlus2, Map as MapIcon, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { FilePlus2, Globe2, Map as MapIcon, X } from 'lucide-react';
 import { useAppStore, useEditorStore, useTimelineStore } from '@/store';
+import { MAP_REGION_PRESETS } from '@/data/regionPresets';
 
 interface NewProjectModalProps {
   open: boolean;
@@ -15,6 +17,7 @@ const ERA_PRESETS = [
 
 export function NewProjectModal({ open, onClose }: NewProjectModalProps) {
   const [title, setTitle] = useState('새 역사 지도 프로젝트');
+  const [regionId, setRegionId] = useState('korea');
   const [startYear, setStartYear] = useState(1);
   const [endYear, setEndYear] = useState(1000);
 
@@ -36,6 +39,7 @@ export function NewProjectModal({ open, onClose }: NewProjectModalProps) {
     const blank = startBlankProject({
       title,
       timeRange: { start: safeStart, end: safeEnd },
+      regionId,
     });
     setTimeRange(blank.timeRange);
     jumpToTime(blank.timeRange.start);
@@ -61,9 +65,9 @@ export function NewProjectModal({ open, onClose }: NewProjectModalProps) {
     onClose();
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-2xl border border-slate-700/80 bg-slate-900 p-5 shadow-2xl">
+  return createPortal(
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm">
+      <div className="w-full max-w-lg rounded-2xl border border-slate-700/80 bg-slate-900 p-5 shadow-2xl">
         <div className="mb-4 flex items-center justify-between border-b border-slate-800 pb-3">
           <div className="flex items-center gap-2 text-sm font-bold text-white">
             <FilePlus2 className="h-4 w-4 text-amber-400" />
@@ -90,6 +94,33 @@ export function NewProjectModal({ open, onClose }: NewProjectModalProps) {
               required
             />
           </label>
+
+          {/* 배경 대륙 및 주요 지역 선택 */}
+          <div className="space-y-1.5">
+            <span className="flex items-center gap-1.5 text-xs text-slate-400">
+              <Globe2 className="h-3.5 w-3.5 text-sky-400" />
+              배경 지역 (초기 지도 중심)
+            </span>
+            <div className="grid grid-cols-3 gap-1.5">
+              {MAP_REGION_PRESETS.map((preset) => {
+                const selected = regionId === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => setRegionId(preset.id)}
+                    className={`rounded-lg border px-2.5 py-2 text-xs font-medium transition ${
+                      selected
+                        ? 'border-amber-400 bg-amber-400/20 font-semibold text-amber-200'
+                        : 'border-slate-700/80 bg-slate-950/70 text-slate-300 hover:border-slate-600 hover:bg-slate-800'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
           <div className="space-y-1.5">
             <span className="text-xs text-slate-400">
@@ -160,6 +191,7 @@ export function NewProjectModal({ open, onClose }: NewProjectModalProps) {
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

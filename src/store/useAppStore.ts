@@ -28,7 +28,11 @@ interface AppState {
   // Editor project mutations
   updateProjectTitle: (title: string) => void;
   updateProjectTimeRange: (timeRange: TimeRange) => void;
-  startBlankProject: (options?: { title?: string; timeRange?: TimeRange }) => Project;
+  startBlankProject: (options?: {
+    title?: string;
+    timeRange?: TimeRange;
+    regionId?: string;
+  }) => Project;
   loadSampleProject: () => Project;
   addEntity: (entity: Entity) => void;
   updateEntity: (entityId: string, patch: Partial<Entity>) => void;

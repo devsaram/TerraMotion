@@ -118,13 +118,12 @@ export function EditorHeader() {
           className="w-72 rounded bg-transparent px-1.5 py-1 text-sm font-semibold text-white hover:bg-slate-900 focus:bg-slate-900 focus:outline-none"
         />
         <span
-          className={`rounded-full px-2 py-0.5 text-[11px] ${
-            saveStatus === 'saved'
+          className={`rounded-full px-2 py-0.5 text-[11px] ${saveStatus === 'saved'
               ? 'bg-emerald-500/10 text-emerald-400'
               : saveStatus === 'saving'
                 ? 'bg-sky-500/10 text-sky-300'
                 : 'bg-amber-500/10 text-amber-300'
-          }`}
+            }`}
         >
           {saveStatus === 'saved'
             ? '자동 저장됨'
@@ -139,7 +138,7 @@ export function EditorHeader() {
           type="button"
           onClick={() => setNewProjectOpen(true)}
           className="flex items-center gap-1 rounded-md border border-sky-500/40 bg-sky-500/10 px-2.5 py-1.5 text-xs font-medium text-sky-300 hover:bg-sky-500/20"
-          title="새 백지 프로젝트 만들기 또는 예시 불러오기"
+          title="새 프로젝트 만들기 또는 예시 불러오기"
         >
           <FilePlus2 className="h-3.5 w-3.5" />
           새 프로젝트
