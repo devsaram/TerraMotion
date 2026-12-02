@@ -10,6 +10,7 @@ import type {
   TerritoryKeyframe,
 } from '@/types';
 import { createBlankProject, SAMPLE_PROJECT } from '@/data/sampleScenario';
+import { saveProjectToLocalStorage } from '@/services/projectStorage';
 import type { TimeRange } from '@/types';
 
 export type AppTheme = 'dark' | 'light';
@@ -276,13 +277,17 @@ export const useAppStore = create<AppState>((set, get) => ({
     })),
 
   forkProjectToEditor: () =>
-    set((state) => ({
-      mode: 'editor',
-      drawerOpen: false,
-      project: {
+    set((state) => {
+      const forked: Project = {
         ...structuredClone(state.project),
         id: `${state.project.id}-fork-${Date.now()}`,
         title: `${state.project.title} (사본)`,
-      },
-    })),
+      };
+      saveProjectToLocalStorage(forked);
+      return {
+        mode: 'editor',
+        drawerOpen: false,
+        project: forked,
+      };
+    }),
 }));

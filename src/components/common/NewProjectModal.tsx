@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { FilePlus2, Globe2, Map as MapIcon, X } from 'lucide-react';
 import { useAppStore, useEditorStore, useTimelineStore } from '@/store';
 import { MAP_REGION_PRESETS } from '@/data/regionPresets';
+import { saveProjectToLocalStorage } from '@/services/projectStorage';
 
 interface NewProjectModalProps {
   open: boolean;
@@ -41,13 +42,14 @@ export function NewProjectModal({ open, onClose }: NewProjectModalProps) {
       timeRange: { start: safeStart, end: safeEnd },
       regionId,
     });
+    saveProjectToLocalStorage(blank);
     setTimeRange(blank.timeRange);
     jumpToTime(blank.timeRange.start);
     if (blank.entities[0]) {
       setActiveEntityId(blank.entities[0].id);
     }
     clearHistory();
-    setSaveStatus('unsaved');
+    setSaveStatus('saved');
     setStatusMessage('새 백지 프로젝트가 생성되었습니다. 펜툴(P)로 영토를 그려보세요!');
     window.setTimeout(() => setStatusMessage(null), 3200);
     onClose();

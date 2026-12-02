@@ -1,7 +1,10 @@
 import { useRef, useState } from 'react';
 import {
   BookOpen,
+  Clock,
+  Eye,
   FilePlus2,
+  FolderOpen,
   GitFork,
   Globe2,
   HelpCircle,
@@ -10,11 +13,21 @@ import {
   PenTool,
   Play,
   Swords,
+  Trash2,
   Upload,
   Waves,
 } from 'lucide-react';
 import { useAppStore, useEditorStore, useTimelineStore } from '@/store';
-import { importProjectFromFile } from '@/services/projectStorage';
+import {
+  deleteSavedProject,
+  importProjectFromFile,
+  listSavedProjects,
+  loadSavedProject,
+  saveProjectToLocalStorage,
+  type SavedProjectMeta,
+} from '@/services/projectStorage';
+import { getRegionPresetById } from '@/data/regionPresets';
+import { formatHistoricalTime } from '@/utils/timeFormat';
 import { NewProjectModal } from '@/components/common/NewProjectModal';
 import { ThemeToggleButton } from '@/components/common/ThemeToggleButton';
 import { BrandLogo } from '@/components/common/BrandLogo';
@@ -84,6 +97,9 @@ const SHORTCUTS = [
 export function StartScreen() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [newProjectOpen, setNewProjectOpen] = useState(false);
+  const [savedProjects, setSavedProjects] = useState<SavedProjectMeta[]>(() =>
+    listSavedProjects()
+  );
 
   const setMode = useAppStore((s) => s.setMode);
   const setProject = useAppStore((s) => s.setProject);
@@ -93,6 +109,33 @@ export function StartScreen() {
   const setActiveEntityId = useEditorStore((s) => s.setActiveEntityId);
   const clearHistory = useEditorStore((s) => s.clearHistory);
   const setSaveStatus = useEditorStore((s) => s.setSaveStatus);
+
+  const openSavedProject = async (
+    projectId: string,
+    targetMode: 'viewer' | 'editor'
+  ) => {
+    const loaded = await loadSavedProject(projectId);
+    if (!loaded) {
+      alert('저장된 프로젝트 데이터를 찾을 수 없습니다.');
+      setSavedProjects(listSavedProjects());
+      return;
+    }
+    setProject(loaded);
+    setTimeRange(loaded.timeRange);
+    jumpToTime(loaded.timeRange.start);
+    if (loaded.entities[0]) {
+      setActiveEntityId(loaded.entities[0].id);
+    }
+    clearHistory();
+    setSaveStatus('saved');
+    setMode(targetMode);
+  };
+
+  const handleDeleteSaved = async (meta: SavedProjectMeta) => {
+    if (!window.confirm(`"${meta.title}" 프로젝트를 삭제할까요?`)) return;
+    await deleteSavedProject(meta.id);
+    setSavedProjects(listSavedProjects());
+  };
 
   const openSampleIn = (targetMode: 'viewer' | 'editor') => {
     const sample = loadSampleProject();
@@ -111,6 +154,8 @@ export function StartScreen() {
     if (!file) return;
     try {
       const loaded = await importProjectFromFile(file);
+      saveProjectToLocalStorage(loaded);
+      setSavedProjects(listSavedProjects());
       setProject(loaded);
       setTimeRange(loaded.timeRange);
       jumpToTime(loaded.timeRange.start);
@@ -247,6 +292,96 @@ export function StartScreen() {
             </button>
           </div>
         </section>
+
+        {/* 생성/저장한 내 프로젝트 목록 (1개 이상 있을 때만 표시) */}
+        {savedProjects.length > 0 && (
+          <section className="space-y-3">
+            <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <FolderOpen className="h-3.5 w-3.5 text-amber-400" />
+              내 프로젝트 ({savedProjects.length})
+            </h2>
+
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {savedProjects.map((item) => {
+                const regionLabel = item.regionId
+                  ? getRegionPresetById(item.regionId).label
+                  : null;
+                const updatedLabel = new Date(item.updatedAt).toLocaleString(
+                  'ko-KR',
+                  {
+                    month: 'short',
+                    day: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  }
+                );
+
+                return (
+                  <div
+                    key={item.id}
+                    className="flex flex-col justify-between rounded-2xl border border-slate-800 bg-slate-900/80 p-4 transition hover:border-slate-700"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <h3 className="line-clamp-1 text-sm font-bold text-white">
+                          {item.title}
+                        </h3>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteSaved(item)}
+                          className="shrink-0 rounded p-1 text-slate-500 hover:bg-red-500/10 hover:text-red-400"
+                          title="프로젝트 삭제"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
+                        {regionLabel && (
+                          <span className="rounded bg-slate-800 px-1.5 py-0.5 text-sky-300">
+                            {regionLabel}
+                          </span>
+                        )}
+                        <span>
+                          {formatHistoricalTime(item.timeRange.start)} ~{' '}
+                          {formatHistoricalTime(item.timeRange.end)}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-3 text-[11px] text-slate-500">
+                        <span>세력 {item.entityCount}</span>
+                        <span>영토 키프레임 {item.keyframeCount}</span>
+                        <span className="ml-auto inline-flex items-center gap-1">
+                          <Clock className="h-3 w-3" />
+                          {updatedLabel}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="mt-4 flex items-center gap-2 border-t border-slate-800/80 pt-3">
+                      <button
+                        type="button"
+                        onClick={() => void openSavedProject(item.id, 'editor')}
+                        className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-amber-300"
+                      >
+                        <PenTool className="h-3.5 w-3.5" />
+                        이어서 편집
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void openSavedProject(item.id, 'viewer')}
+                        className="flex items-center justify-center gap-1 rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-slate-700"
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                        뷰어
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
         {/* 주요 기능 안내 */}
         <section className="space-y-3">
