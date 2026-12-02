@@ -16,7 +16,7 @@ export type SaveStatus = 'saved' | 'saving' | 'unsaved';
 
 /**
  * 펜툴 세부 모드:
- * - auto: 어도비 스타일 (클릭 = 직선 리니어, 클릭+드래그 = 베지어 핸들 곡선)
+ * - auto: 클릭 = 직선 리니어, 클릭+드래그 = 베지어 핸들 곡선
  * - linear: 강제 직선(리니어) 모드 (드래그해도 핸들 없이 직선 정점만 생성)
  */
 export type PenSubMode = 'auto' | 'linear';

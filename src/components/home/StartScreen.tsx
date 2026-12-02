@@ -42,7 +42,7 @@ const FEATURES = [
   {
     icon: PenTool,
     accent: 'text-amber-400 bg-amber-500/10 border-amber-500/25',
-    title: '어도비 스타일 베지어 펜툴 & 이미지 오버레이',
+    title: '베지어 펜툴 & 이미지 오버레이',
     desc: '클릭(직선 리니어)·드래그(베지어 핸들 곡선) 혼합 펜툴과 고지도 참조 이미지 자유변형 핸들을 지원합니다.',
   },
   {
