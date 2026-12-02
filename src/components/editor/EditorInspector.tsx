@@ -17,6 +17,7 @@ import {
   clipTerritoryToCoastline,
   isLandMaskReady,
 } from '@/engine/gis/coastlineClipper';
+import { YearInput } from '@/components/common/YearInput';
 
 interface EditorInspectorProps {
   mapController: MapController | null;
@@ -114,13 +115,12 @@ export function EditorInspector({ mapController }: EditorInspectorProps) {
         <div className="grid grid-cols-2 gap-2">
           <label className="block space-y-1 text-xs">
             <span className="text-slate-400">건국 연도</span>
-            <input
-              type="number"
+            <YearInput
               value={entity.lifespan.start}
-              onChange={(e) => {
+              onChange={(yr) => {
                 pushUndoSnapshot(project);
                 updateEntity(entity.id, {
-                  lifespan: { ...entity.lifespan, start: Number(e.target.value) },
+                  lifespan: { ...entity.lifespan, start: yr },
                 });
               }}
               className="w-full rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-white"
@@ -128,13 +128,12 @@ export function EditorInspector({ mapController }: EditorInspectorProps) {
           </label>
           <label className="block space-y-1 text-xs">
             <span className="text-slate-400">멸망 연도</span>
-            <input
-              type="number"
+            <YearInput
               value={entity.lifespan.end}
-              onChange={(e) => {
+              onChange={(yr) => {
                 pushUndoSnapshot(project);
                 updateEntity(entity.id, {
-                  lifespan: { ...entity.lifespan, end: Number(e.target.value) },
+                  lifespan: { ...entity.lifespan, end: yr },
                 });
               }}
               className="w-full rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-white"
@@ -346,14 +345,13 @@ export function EditorInspector({ mapController }: EditorInspectorProps) {
         <div className="grid grid-cols-2 gap-2">
           <label className="block space-y-1 text-xs">
             <span className="text-slate-400">시작 시점</span>
-            <input
-              type="number"
+            <YearInput
               value={kf.startTime}
-              onChange={(e) => {
+              onChange={(yr) => {
                 pushUndoSnapshot(project);
                 upsertTerritoryKeyframe({
                   ...kf,
-                  startTime: Number(e.target.value),
+                  startTime: yr,
                 });
               }}
               className="w-full rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-white"
@@ -361,14 +359,13 @@ export function EditorInspector({ mapController }: EditorInspectorProps) {
           </label>
           <label className="block space-y-1 text-xs">
             <span className="text-slate-400">종료 시점</span>
-            <input
-              type="number"
+            <YearInput
               value={kf.endTime}
-              onChange={(e) => {
+              onChange={(yr) => {
                 pushUndoSnapshot(project);
                 upsertTerritoryKeyframe({
                   ...kf,
-                  endTime: Number(e.target.value),
+                  endTime: yr,
                 });
               }}
               className="w-full rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-white"
@@ -502,14 +499,13 @@ export function EditorInspector({ mapController }: EditorInspectorProps) {
         <div className="grid grid-cols-2 gap-2">
           <label className="block space-y-1 text-xs">
             <span className="text-slate-400">시작 시점</span>
-            <input
-              type="number"
+            <YearInput
               value={path.startTime}
-              onChange={(e) => {
+              onChange={(yr) => {
                 pushUndoSnapshot(project);
                 upsertTacticalPath({
                   ...path,
-                  startTime: Number(e.target.value),
+                  startTime: yr,
                 });
               }}
               className="w-full rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-white"
@@ -517,14 +513,13 @@ export function EditorInspector({ mapController }: EditorInspectorProps) {
           </label>
           <label className="block space-y-1 text-xs">
             <span className="text-slate-400">종료 시점</span>
-            <input
-              type="number"
+            <YearInput
               value={path.endTime}
-              onChange={(e) => {
+              onChange={(yr) => {
                 pushUndoSnapshot(project);
                 upsertTacticalPath({
                   ...path,
-                  endTime: Number(e.target.value),
+                  endTime: yr,
                 });
               }}
               className="w-full rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-white"
@@ -587,14 +582,13 @@ export function EditorInspector({ mapController }: EditorInspectorProps) {
         <div className="grid grid-cols-2 gap-2">
           <label className="block space-y-1 text-xs">
             <span className="text-slate-400">시작 시점</span>
-            <input
-              type="number"
+            <YearInput
               value={battle.startTime}
-              onChange={(e) => {
+              onChange={(yr) => {
                 pushUndoSnapshot(project);
                 upsertBattleNode({
                   ...battle,
-                  startTime: Number(e.target.value),
+                  startTime: yr,
                 });
               }}
               className="w-full rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-white"
@@ -602,14 +596,13 @@ export function EditorInspector({ mapController }: EditorInspectorProps) {
           </label>
           <label className="block space-y-1 text-xs">
             <span className="text-slate-400">종료 시점</span>
-            <input
-              type="number"
+            <YearInput
               value={battle.endTime}
-              onChange={(e) => {
+              onChange={(yr) => {
                 pushUndoSnapshot(project);
                 upsertBattleNode({
                   ...battle,
-                  endTime: Number(e.target.value),
+                  endTime: yr,
                 });
               }}
               className="w-full rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-white"
@@ -696,12 +689,11 @@ export function EditorInspector({ mapController }: EditorInspectorProps) {
 
         <label className="block space-y-1 text-xs">
           <span className="text-slate-400">시점 (연도)</span>
-          <input
-            type="number"
+          <YearInput
             value={cam.time}
-            onChange={(e) => {
+            onChange={(yr) => {
               pushUndoSnapshot(project);
-              upsertCameraKeyframe({ ...cam, time: Number(e.target.value) });
+              upsertCameraKeyframe({ ...cam, time: yr });
             }}
             className="w-full rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-white"
           />

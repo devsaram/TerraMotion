@@ -4,6 +4,7 @@ import { FilePlus2, Globe2, Map as MapIcon, X } from 'lucide-react';
 import { useAppStore, useEditorStore, useTimelineStore } from '@/store';
 import { MAP_REGION_PRESETS } from '@/data/regionPresets';
 import { saveProjectToLocalStorage } from '@/services/projectStorage';
+import { YearInput } from '@/components/common/YearInput';
 
 interface NewProjectModalProps {
   open: boolean;
@@ -134,19 +135,19 @@ export function NewProjectModal({ open, onClose }: NewProjectModalProps) {
             <div className="grid grid-cols-2 gap-2">
               <label className="block space-y-1 text-[11px] text-slate-400">
                 <span>시작 연도</span>
-                <input
-                  type="number"
+                <YearInput
                   value={startYear}
-                  onChange={(e) => setStartYear(Number(e.target.value))}
+                  onChange={setStartYear}
+                  placeholder="-500"
                   className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-sm text-white"
                 />
               </label>
               <label className="block space-y-1 text-[11px] text-slate-400">
                 <span>종료 연도</span>
-                <input
-                  type="number"
+                <YearInput
                   value={endYear}
-                  onChange={(e) => setEndYear(Number(e.target.value))}
+                  onChange={setEndYear}
+                  placeholder="1000"
                   className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-sm text-white"
                 />
               </label>
