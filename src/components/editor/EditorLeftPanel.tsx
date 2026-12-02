@@ -13,6 +13,7 @@ import {
   Scissors,
   Swords,
   Unlock,
+  Waves,
 } from 'lucide-react';
 import {
   useAppStore,
@@ -64,6 +65,8 @@ export function EditorLeftPanel() {
   const setActiveEntityId = useEditorStore((s) => s.setActiveEntityId);
   const snappingEnabled = useEditorStore((s) => s.snappingEnabled);
   const toggleSnapping = useEditorStore((s) => s.toggleSnapping);
+  const coastlineClipEnabled = useEditorStore((s) => s.coastlineClipEnabled);
+  const toggleCoastlineClip = useEditorStore((s) => s.toggleCoastlineClip);
   const mergeCandidateIds = useEditorStore((s) => s.mergeCandidateIds);
   const pushUndoSnapshot = useEditorStore((s) => s.pushUndoSnapshot);
 
@@ -93,23 +96,38 @@ export function EditorLeftPanel() {
     <aside className="flex w-64 shrink-0 flex-col border-r border-slate-800 bg-slate-950">
       {/* 상단 툴바 */}
       <div className="border-b border-slate-800 p-3 space-y-2.5">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-1">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
             편집 도구
           </span>
-          <button
-            type="button"
-            onClick={toggleSnapping}
-            className={`flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium transition ${
-              snappingEnabled
-                ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/40'
-                : 'bg-slate-800 text-slate-500'
-            }`}
-            title="국경선/해안선 자석 스내핑"
-          >
-            <Magnet className="h-3 w-3" />
-            스냅 {snappingEnabled ? 'ON' : 'OFF'}
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={toggleCoastlineClip}
+              className={`flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium transition ${
+                coastlineClipEnabled
+                  ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/40'
+                  : 'bg-slate-800 text-slate-500'
+              }`}
+              title="바다로 그린 영토를 전 세계 실제 해안선에 맞춰 자동 절단"
+            >
+              <Waves className="h-3 w-3" />
+              해안선
+            </button>
+            <button
+              type="button"
+              onClick={toggleSnapping}
+              className={`flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium transition ${
+                snappingEnabled
+                  ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/40'
+                  : 'bg-slate-800 text-slate-500'
+              }`}
+              title="국경선/해안선 자석 스내핑"
+            >
+              <Magnet className="h-3 w-3" />
+              스냅
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-4 gap-1.5">

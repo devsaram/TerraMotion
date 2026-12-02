@@ -12,6 +12,10 @@ import {
   splitTerritoryByLine,
 } from '@/engine/gis/spatialOps';
 import {
+  clipTerritoryToCoastline,
+  isLandMaskReady,
+} from '@/engine/gis/coastlineClipper';
+import {
   useAppStore,
   useEditorStore,
   useLayerStore,
@@ -62,6 +66,7 @@ export function MapCanvas({
   const showCityLabels = useLayerStore((s) => s.showCityLabels);
   const showBattleMarkers = useLayerStore((s) => s.showBattleMarkers);
   const showEventPins = useLayerStore((s) => s.showEventPins);
+  const clipToCoastline = useLayerStore((s) => s.clipToCoastline);
   const hiddenEntityIds = useLayerStore((s) => s.hiddenEntityIds);
 
   const activeTool = useEditorStore((s) => s.activeTool);
@@ -200,15 +205,22 @@ export function MapCanvas({
           }
         }
 
+        // 3) 전 세계 50m 해안선 자동 클리핑 적용
+        let finalGeometry: TerritoryKeyframe['geometry'] = finalPolygon;
+        if (editorState.coastlineClipEnabled && isLandMaskReady()) {
+          finalGeometry = clipTerritoryToCoastline(finalPolygon);
+          notes.push('해안선 클리핑');
+        }
+
         const newKf: TerritoryKeyframe = {
           id: `kf-custom-${Date.now()}`,
           entityId: targetEntity.id,
           startTime: now,
           endTime: Math.min(appState.project.timeRange.end, now + 60),
-          geometry: finalPolygon,
+          geometry: finalGeometry,
           status: 'CORE',
           transitionType: 'MORPH',
-          labelAnchor: computeLabelAnchor(finalPolygon),
+          labelAnchor: computeLabelAnchor(finalGeometry),
         };
 
         editorState.pushUndoSnapshot(appState.project);
@@ -382,6 +394,7 @@ export function MapCanvas({
       showCityLabels: showCityLabels && !hideLabelsInQuiz,
       showBattleMarkers,
       showEventPins: showEventPins && !hidePinsInQuiz,
+      clipToCoastline,
       showBattleLabels: !hideBattleLabelsInQuiz,
       hiddenEntityIds,
       hiddenKeyframeIds,
@@ -404,6 +417,7 @@ export function MapCanvas({
     showCityLabels,
     showBattleMarkers,
     showEventPins,
+    clipToCoastline,
     hiddenEntityIds,
     selection,
     mergeCandidateIds,

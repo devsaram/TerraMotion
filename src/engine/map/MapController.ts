@@ -29,6 +29,11 @@ import {
   snapCoordinateToLines,
 } from '@/engine/gis/spatialOps';
 import {
+  clipTerritoryToCoastline,
+  ensureLandMaskLoaded,
+  isLandMaskReady,
+} from '@/engine/gis/coastlineClipper';
+import {
   interpolateCamera,
   type CameraState,
 } from '@/engine/animation/cameraScripting';
@@ -63,6 +68,7 @@ export interface MapSyncPayload {
   showCityLabels: boolean;
   showBattleMarkers: boolean;
   showEventPins: boolean;
+  clipToCoastline?: boolean;
   showBattleLabels?: boolean;
   hiddenEntityIds: string[];
   hiddenKeyframeIds?: string[];
@@ -120,6 +126,13 @@ export class MapController {
     this.drawManager = new TerraDrawManager();
     this.morphManager = new MorphPrecomputeManager(() => {
       if (this.isLoaded && this.lastSyncPayload) {
+        this.refreshTerritoryLayer(this.lastSyncPayload);
+      }
+    });
+
+    // 전 세계 1:50m 해안선 육지 마스크 비동기 로드 완료 시 영토 레이어 즉시 갱신
+    void ensureLandMaskLoaded().then((loaded) => {
+      if (loaded && this.isLoaded && this.lastSyncPayload) {
         this.refreshTerritoryLayer(this.lastSyncPayload);
       }
     });
@@ -371,7 +384,24 @@ export class MapController {
         isScrubbing: payload.isScrubbing,
         precompute: this.morphManager,
       }
-    ).filter((kf) => !hiddenKfSet.has(kf.id));
+    )
+      .filter((kf) => !hiddenKfSet.has(kf.id))
+      .map((kf) => {
+        if (payload.clipToCoastline === false || !isLandMaskReady()) {
+          return kf;
+        }
+        // 정적 키프레임은 원본 좌표 기반 L1 캐시 키로 O(1) 즉시 반환
+        const isOriginal = payload.project.territoryKeyframes.some(
+          (orig) => orig.id === kf.id && orig.geometry === kf.geometry
+        );
+        const cacheKey = isOriginal
+          ? `${kf.id}:${JSON.stringify(kf.geometry.coordinates[0]?.[0] ?? [])}`
+          : undefined;
+        return {
+          ...kf,
+          geometry: clipTerritoryToCoastline(kf.geometry, cacheKey),
+        };
+      });
 
     this.territoryLayer.update({
       entities: payload.project.entities,

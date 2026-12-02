@@ -45,6 +45,7 @@ export function FloatingSearchAndLayers({
   const showCityLabels = useLayerStore((s) => s.showCityLabels);
   const showBattleMarkers = useLayerStore((s) => s.showBattleMarkers);
   const showEventPins = useLayerStore((s) => s.showEventPins);
+  const clipToCoastline = useLayerStore((s) => s.clipToCoastline);
   const toggleLayer = useLayerStore((s) => s.toggleLayer);
 
   const normalized = searchQuery.trim().toLowerCase();
@@ -233,6 +234,11 @@ export function FloatingSearchAndLayers({
             </div>
             <div className="space-y-1.5 text-sm text-slate-200">
               {[
+                {
+                  key: 'clipToCoastline' as const,
+                  label: '실제 해안선 자동 클리핑 (50m)',
+                  checked: clipToCoastline,
+                },
                 {
                   key: 'showModernOverlay' as const,
                   label: '현대 지도 반투명 오버레이',

@@ -18,6 +18,7 @@ interface EditorState {
   activeTool: EditorTool;
   activeEntityId: string;
   snappingEnabled: boolean;
+  coastlineClipEnabled: boolean;
   freehandSimplifyTolerance: number;
   saveStatus: SaveStatus;
   /** merge 모드에서 합칠 영토 키프레임 ID 2개를 순차 선택 */
@@ -31,6 +32,7 @@ interface EditorState {
   setActiveTool: (tool: EditorTool) => void;
   setActiveEntityId: (entityId: string) => void;
   toggleSnapping: () => void;
+  toggleCoastlineClip: () => void;
   setFreehandSimplifyTolerance: (tolerance: number) => void;
   setSaveStatus: (status: SaveStatus) => void;
   toggleMergeCandidate: (keyframeId: string) => string[];
@@ -49,6 +51,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   activeTool: 'select',
   activeEntityId: SAMPLE_PROJECT.entities[0]?.id ?? '',
   snappingEnabled: true,
+  coastlineClipEnabled: true,
   freehandSimplifyTolerance: 0.025,
   saveStatus: 'saved',
   mergeCandidateIds: [],
@@ -69,6 +72,9 @@ export const useEditorStore = create<EditorState>((set, get) => ({
 
   toggleSnapping: () =>
     set((state) => ({ snappingEnabled: !state.snappingEnabled })),
+
+  toggleCoastlineClip: () =>
+    set((state) => ({ coastlineClipEnabled: !state.coastlineClipEnabled })),
 
   setFreehandSimplifyTolerance: (freehandSimplifyTolerance) =>
     set({ freehandSimplifyTolerance }),

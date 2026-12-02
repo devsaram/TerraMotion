@@ -1,4 +1,4 @@
-import { Check, Copy, Edit3, Minimize2, Trash2, Video, X } from 'lucide-react';
+import { Check, Copy, Edit3, Minimize2, Trash2, Video, Waves, X } from 'lucide-react';
 import { useAppStore, useEditorStore } from '@/store';
 import type { MapController } from '@/engine/map/MapController';
 import type {
@@ -13,6 +13,10 @@ import {
   countPolygonVertices,
   simplifyTerritory,
 } from '@/engine/gis/spatialOps';
+import {
+  clipTerritoryToCoastline,
+  isLandMaskReady,
+} from '@/engine/gis/coastlineClipper';
 
 interface EditorInspectorProps {
   mapController: MapController | null;
@@ -206,6 +210,24 @@ export function EditorInspector({ mapController }: EditorInspectorProps) {
       window.setTimeout(() => setStatusMessage(null), 2500);
     };
 
+    const handleClipCoastline = () => {
+      if (!isLandMaskReady()) {
+        setStatusMessage('해안선 육지 마스크가 아직 로딩 중입니다.');
+        return;
+      }
+      const clipped = clipTerritoryToCoastline(kf.geometry);
+      pushUndoSnapshot(project);
+      upsertTerritoryKeyframe({
+        ...kf,
+        geometry: clipped,
+        labelAnchor: computeLabelAnchor(clipped),
+      });
+      setStatusMessage(
+        `실제 해안선에 맞춰 클리핑 완료 (정점 ${countPolygonVertices(clipped)}개)`
+      );
+      window.setTimeout(() => setStatusMessage(null), 2600);
+    };
+
     const handleDuplicate = () => {
       pushUndoSnapshot(project);
       const copy = {
@@ -253,22 +275,32 @@ export function EditorInspector({ mapController }: EditorInspectorProps) {
           </div>
 
           {!isEditingThis ? (
-            <div className="grid grid-cols-2 gap-1.5">
+            <div className="space-y-1.5">
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleStartVertexEdit}
+                  className="flex items-center justify-center gap-1 rounded-lg bg-amber-400/15 px-2 py-1.5 text-xs font-medium text-amber-300 hover:bg-amber-400/25"
+                >
+                  <Edit3 className="h-3.5 w-3.5" />
+                  정점 편집
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSimplify}
+                  className="flex items-center justify-center gap-1 rounded-lg bg-slate-800 px-2 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
+                >
+                  <Minimize2 className="h-3.5 w-3.5" />
+                  정점 단순화
+                </button>
+              </div>
               <button
                 type="button"
-                onClick={handleStartVertexEdit}
-                className="flex items-center justify-center gap-1 rounded-lg bg-amber-400/15 px-2 py-1.5 text-xs font-medium text-amber-300 hover:bg-amber-400/25"
+                onClick={handleClipCoastline}
+                className="flex w-full items-center justify-center gap-1 rounded-lg bg-emerald-500/15 px-2 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/25"
               >
-                <Edit3 className="h-3.5 w-3.5" />
-                정점 편집
-              </button>
-              <button
-                type="button"
-                onClick={handleSimplify}
-                className="flex items-center justify-center gap-1 rounded-lg bg-slate-800 px-2 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
-              >
-                <Minimize2 className="h-3.5 w-3.5" />
-                정점 단순화
+                <Waves className="h-3.5 w-3.5" />
+                실제 해안선에 맞추기 (영구 적용)
               </button>
             </div>
           ) : (

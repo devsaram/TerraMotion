@@ -9,6 +9,7 @@ interface LayerState {
   showCityLabels: boolean;
   showBattleMarkers: boolean;
   showEventPins: boolean;
+  clipToCoastline: boolean;
   hiddenEntityIds: string[];
   lockedEntityIds: string[];
 
@@ -21,6 +22,7 @@ interface LayerState {
       | 'showCityLabels'
       | 'showBattleMarkers'
       | 'showEventPins'
+      | 'clipToCoastline'
   ) => void;
   toggleEntityVisibility: (entityId: string) => void;
   toggleEntityLock: (entityId: string) => void;
@@ -34,6 +36,7 @@ export const useLayerStore = create<LayerState>((set) => ({
   showCityLabels: true,
   showBattleMarkers: true,
   showEventPins: true,
+  clipToCoastline: true,
   hiddenEntityIds: [],
   lockedEntityIds: [],
 
