@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Calendar, Layers, Map as MapIcon, Search, X } from 'lucide-react';
+import { Calendar, Globe2, Layers, Map as MapIcon, Search, X } from 'lucide-react';
 import { useAppStore, useLayerStore, useTimelineStore } from '@/store';
 import type { MapController } from '@/engine/map/MapController';
 import type { BaseMapStyleId } from '@/types';
@@ -39,6 +39,9 @@ export function FloatingSearchAndLayers({
 
   const baseMapStyle = useLayerStore((s) => s.baseMapStyle);
   const setBaseMapStyle = useLayerStore((s) => s.setBaseMapStyle);
+  const projection = useLayerStore((s) => s.projection);
+  const setProjection = useLayerStore((s) => s.setProjection);
+  const toggleProjection = useLayerStore((s) => s.toggleProjection);
   const showModernOverlay = useLayerStore((s) => s.showModernOverlay);
   const showTerrain = useLayerStore((s) => s.showTerrain);
   const showEntityLabels = useLayerStore((s) => s.showEntityLabels);
@@ -105,6 +108,20 @@ export function FloatingSearchAndLayers({
             </button>
           )}
         </div>
+
+        <button
+          type="button"
+          onClick={toggleProjection}
+          className={`flex items-center gap-1.5 rounded-xl border px-3 py-2 text-sm font-medium shadow-xl backdrop-blur-md transition ${
+            projection === 'equal-earth'
+              ? 'border-sky-400/70 bg-sky-500/20 text-sky-300'
+              : 'border-slate-700/80 bg-slate-900/90 text-slate-200 hover:bg-slate-800'
+          }`}
+          title="메르카토르 ↔ 이퀄 어스 도법 전환"
+        >
+          <Globe2 className="h-4 w-4" />
+          {projection === 'equal-earth' ? '이퀄 어스' : '메르카토르'}
+        </button>
 
         <button
           type="button"
@@ -206,6 +223,37 @@ export function FloatingSearchAndLayers({
       {layersOpen && (
         <div className="pointer-events-auto w-72 rounded-xl border border-slate-700/80 bg-slate-900/95 p-3.5 shadow-2xl backdrop-blur-md space-y-3">
           <div>
+            <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <Globe2 className="h-3.5 w-3.5" />
+              지도 도법 (Projection)
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => setProjection('mercator')}
+                className={`rounded-lg px-2 py-1.5 text-xs font-medium transition ${
+                  projection === 'mercator'
+                    ? 'bg-amber-400 text-slate-950 font-semibold'
+                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                }`}
+              >
+                메르카토르
+              </button>
+              <button
+                type="button"
+                onClick={() => setProjection('equal-earth')}
+                className={`rounded-lg px-2 py-1.5 text-xs font-medium transition ${
+                  projection === 'equal-earth'
+                    ? 'bg-sky-400 text-slate-950 font-semibold'
+                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                }`}
+              >
+                이퀄 어스 (정적)
+              </button>
+            </div>
+          </div>
+
+          <div className="border-t border-slate-800 pt-2.5">
             <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
               <MapIcon className="h-3.5 w-3.5" />
               백지도 스타일

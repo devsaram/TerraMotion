@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { LineString, Polygon } from 'geojson';
 import { MapController } from '@/engine/map/MapController';
+import { EqualEarthCanvas } from '@/components/map/EqualEarthCanvas';
 import { TimelineLoop } from '@/engine/animation/TimelineLoop';
 import {
   computeLabelAnchor,
@@ -60,6 +61,8 @@ export function MapCanvas({
   );
 
   const baseMapStyle = useLayerStore((s) => s.baseMapStyle);
+  const projection = useLayerStore((s) => s.projection);
+  const setProjection = useLayerStore((s) => s.setProjection);
   const showModernOverlay = useLayerStore((s) => s.showModernOverlay);
   const showTerrain = useLayerStore((s) => s.showTerrain);
   const showEntityLabels = useLayerStore((s) => s.showEntityLabels);
@@ -492,6 +495,13 @@ export function MapCanvas({
     quizDrawTool,
   ]);
 
+  // 4-b. 메르카토르로 복귀 시 MapLibre 캔버스 리사이즈
+  useEffect(() => {
+    if (projection === 'mercator') {
+      requestAnimationFrame(() => controllerRef.current?.resize());
+    }
+  }, [projection]);
+
   // 5. Timeline requestAnimationFrame playback loop
   useEffect(() => {
     if (!isPlaying) return;
@@ -514,10 +524,36 @@ export function MapCanvas({
   }, [isPlaying, playbackSpeed]);
 
   return (
-    <div
-      ref={containerRef}
-      className="relative h-full w-full bg-slate-900"
-      data-testid="terramotion-map-canvas"
-    />
+    <div className="relative h-full w-full bg-slate-900">
+      <div
+        ref={containerRef}
+        className={
+          projection === 'equal-earth'
+            ? 'hidden'
+            : 'relative h-full w-full bg-slate-900'
+        }
+        data-testid="terramotion-map-canvas"
+      />
+      {projection === 'equal-earth' && (
+        <>
+          <EqualEarthCanvas onQuizTerritoryPick={onQuizTerritoryPick} />
+          {mode === 'editor' && (
+            <div className="absolute top-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-xl border border-sky-400/40 bg-slate-900/95 px-3.5 py-1.5 text-xs text-slate-200 shadow-xl backdrop-blur-md">
+              <span>
+                이퀄 어스 도법 미리보기 중 (펜툴·이미지 편집은 메르카토르에서
+                지원)
+              </span>
+              <button
+                type="button"
+                onClick={() => setProjection('mercator')}
+                className="rounded-md bg-amber-400 px-2 py-0.5 text-[11px] font-bold text-slate-950 hover:bg-amber-300"
+              >
+                메르카토르로 전환
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
   );
 }

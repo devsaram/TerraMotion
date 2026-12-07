@@ -3,13 +3,19 @@ import {
   Download,
   Eye,
   FilePlus2,
+  Globe2,
   PackageCheck,
   Redo2,
   Share2,
   Undo2,
   Upload,
 } from 'lucide-react';
-import { useAppStore, useEditorStore, useTimelineStore } from '@/store';
+import {
+  useAppStore,
+  useEditorStore,
+  useLayerStore,
+  useTimelineStore,
+} from '@/store';
 import {
   exportProjectToJson,
   exportProjectToTopoJsonFile,
@@ -41,6 +47,8 @@ export function EditorHeader() {
 
   const setTimeRange = useTimelineStore((s) => s.setTimeRange);
   const jumpToTime = useTimelineStore((s) => s.jumpToTime);
+  const projection = useLayerStore((s) => s.projection);
+  const toggleProjection = useLayerStore((s) => s.toggleProjection);
 
   // 자동 저장 (변경 감지 후 1.2초 디바운스)
   useEffect(() => {
@@ -141,6 +149,20 @@ export function EditorHeader() {
       </div>
 
       <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={toggleProjection}
+          className={`flex items-center gap-1 rounded-md border px-2 py-1.5 text-xs font-medium transition ${
+            projection === 'equal-earth'
+              ? 'border-sky-400/60 bg-sky-500/20 text-sky-300'
+              : 'border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800'
+          }`}
+          title="메르카토르 ↔ 이퀄 어스 도법 전환"
+        >
+          <Globe2 className="h-3.5 w-3.5" />
+          {projection === 'equal-earth' ? '이퀄 어스' : '메르카토르'}
+        </button>
+
         <ThemeToggleButton className="rounded-md px-2 py-1.5" />
 
         <button

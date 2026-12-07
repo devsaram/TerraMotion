@@ -1,8 +1,11 @@
 import { create } from 'zustand';
 import type { BaseMapStyleId } from '@/types';
 
+export type MapProjectionId = 'mercator' | 'equal-earth';
+
 interface LayerState {
   baseMapStyle: BaseMapStyleId;
+  projection: MapProjectionId;
   showModernOverlay: boolean;
   showTerrain: boolean;
   showEntityLabels: boolean;
@@ -14,6 +17,8 @@ interface LayerState {
   lockedEntityIds: string[];
 
   setBaseMapStyle: (style: BaseMapStyleId) => void;
+  setProjection: (projection: MapProjectionId) => void;
+  toggleProjection: () => void;
   toggleLayer: (
     key:
       | 'showModernOverlay'
@@ -30,6 +35,7 @@ interface LayerState {
 
 export const useLayerStore = create<LayerState>((set) => ({
   baseMapStyle: 'historical-terrain',
+  projection: 'mercator',
   showModernOverlay: false,
   showTerrain: true,
   showEntityLabels: true,
@@ -41,6 +47,13 @@ export const useLayerStore = create<LayerState>((set) => ({
   lockedEntityIds: [],
 
   setBaseMapStyle: (baseMapStyle) => set({ baseMapStyle }),
+
+  setProjection: (projection) => set({ projection }),
+
+  toggleProjection: () =>
+    set((state) => ({
+      projection: state.projection === 'mercator' ? 'equal-earth' : 'mercator',
+    })),
 
   toggleLayer: (key) => set((state) => ({ [key]: !state[key] })),
 
