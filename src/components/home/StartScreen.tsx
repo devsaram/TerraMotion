@@ -181,10 +181,6 @@ export function StartScreen() {
         {/* 히어로 헤더 */}
         <header className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between border-b border-slate-800/80 pb-8">
           <div className="space-y-3">
-            <div className="inline-flex items-center gap-2 rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-xs font-semibold text-amber-300">
-              <Globe2 className="h-3.5 w-3.5" />
-              Historical Motion GIS Editor &amp; Viewer
-            </div>
             <div className="flex items-center gap-3">
               <BrandLogo className="h-12 w-12 rounded-xl shadow-lg" />
               <h1 className="text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
