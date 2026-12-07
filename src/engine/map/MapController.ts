@@ -403,16 +403,9 @@ export class MapController {
         if (payload.clipToCoastline === false || !isLandMaskReady()) {
           return kf;
         }
-        // 정적 키프레임은 원본 좌표 기반 L1 캐시 키로 O(1) 즉시 반환
-        const isOriginal = payload.project.territoryKeyframes.some(
-          (orig) => orig.id === kf.id && orig.geometry === kf.geometry
-        );
-        const cacheKey = isOriginal
-          ? `${kf.id}:${JSON.stringify(kf.geometry.coordinates[0]?.[0] ?? [])}`
-          : undefined;
         return {
           ...kf,
-          geometry: clipTerritoryToCoastline(kf.geometry, cacheKey),
+          geometry: clipTerritoryToCoastline(kf.geometry, kf.renderCacheKey),
         };
       });
 

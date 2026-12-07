@@ -233,11 +233,9 @@ export class TerritoryLayer {
     const entityMap = new Map(options.entities.map((e) => [e.id, e]));
     const hiddenSet = new Set(options.hiddenEntityIds);
 
+    // resolveKeyframesAtTime()이 이미 현재 시점 및 모핑 갭 브릿지 키프레임을 필터링했으므로 숨김 세력만 제외
     const activeKeyframes = options.keyframes.filter(
-      (kf) =>
-        kf.startTime <= options.currentTime &&
-        options.currentTime <= kf.endTime &&
-        !hiddenSet.has(kf.entityId)
+      (kf) => !hiddenSet.has(kf.entityId)
     );
 
     const polygonFeatures: Feature<TerritoryGeometry>[] = [];
