@@ -94,10 +94,6 @@ export function isLandMaskReady(): boolean {
   return indexedLandPolygons !== null && indexedLandPolygons.length > 0;
 }
 
-export function getLoadedLandPolygons(): Feature<Polygon>[] {
-  return indexedLandPolygons ? indexedLandPolygons.map((l) => l.feature) : [];
-}
-
 /**
  * 전 세계 1:50m Natural Earth 육지 마스크 비동기 로드 (IndexedDB L2 캐시 우선)
  */
