@@ -40,6 +40,7 @@ interface EditorState {
   activeEntityId: string;
   snappingEnabled: boolean;
   coastlineClipEnabled: boolean;
+  sharedBorderSyncEnabled: boolean;
   freehandSimplifyTolerance: number;
   saveStatus: SaveStatus;
   referenceImage: ReferenceImageOverlay | null;
@@ -56,6 +57,7 @@ interface EditorState {
   setActiveEntityId: (entityId: string) => void;
   toggleSnapping: () => void;
   toggleCoastlineClip: () => void;
+  toggleSharedBorderSync: () => void;
   setFreehandSimplifyTolerance: (tolerance: number) => void;
   setSaveStatus: (status: SaveStatus) => void;
   setReferenceImage: (overlay: ReferenceImageOverlay | null) => void;
@@ -78,6 +80,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   activeEntityId: SAMPLE_PROJECT.entities[0]?.id ?? '',
   snappingEnabled: true,
   coastlineClipEnabled: true,
+  sharedBorderSyncEnabled: true,
   freehandSimplifyTolerance: 0.025,
   saveStatus: 'saved',
   referenceImage: null,
@@ -109,6 +112,11 @@ export const useEditorStore = create<EditorState>((set, get) => ({
 
   toggleCoastlineClip: () =>
     set((state) => ({ coastlineClipEnabled: !state.coastlineClipEnabled })),
+
+  toggleSharedBorderSync: () =>
+    set((state) => ({
+      sharedBorderSyncEnabled: !state.sharedBorderSyncEnabled,
+    })),
 
   setFreehandSimplifyTolerance: (freehandSimplifyTolerance) =>
     set({ freehandSimplifyTolerance }),

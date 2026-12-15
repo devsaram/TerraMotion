@@ -218,3 +218,214 @@ export function countPolygonVertices(geometry: TerritoryGeometry): number {
     0
   );
 }
+
+export interface NeighborSyncResult {
+  updatedNeighbors: TerritoryKeyframe[];
+  removedNeighborIds: string[];
+}
+
+/**
+ * 인접 세력 국경 자동 연동 (Shared-Border Topology Sync)
+ * - updatedKf가 확장되어 다른 세력의 동시대 CORE 영토와 겹치면 인접 세력 영토를 새 국경선대로 절단(difference)
+ * - previousGeometry가 주어지고 국경이 후퇴(축소)한 경우, 원래 접경하던 단일 인접 세력이 후퇴한 공간을 자연스럽게 채움(union)
+ */
+export function syncAdjacentTerritoryBorders(
+  updatedKf: TerritoryKeyframe,
+  allKeyframes: TerritoryKeyframe[],
+  options: {
+    previousGeometry?: TerritoryGeometry;
+    lockedEntityIds?: string[];
+  } = {}
+): NeighborSyncResult {
+  if (updatedKf.status !== 'CORE') {
+    return { updatedNeighbors: [], removedNeighborIds: [] };
+  }
+
+  const lockedSet = new Set(options.lockedEntityIds ?? []);
+  const updatedNeighbors: TerritoryKeyframe[] = [];
+  const removedNeighborIds: string[] = [];
+
+  // 동일 시간 구간에 겹치는 타 세력의 CORE 키프레임 탐색
+  const candidates = allKeyframes.filter(
+    (kf) =>
+      kf.id !== updatedKf.id &&
+      kf.entityId !== updatedKf.entityId &&
+      kf.status === 'CORE' &&
+      !lockedSet.has(kf.entityId) &&
+      kf.startTime <= updatedKf.endTime &&
+      kf.endTime >= updatedKf.startTime
+  );
+
+  if (candidates.length === 0) {
+    return { updatedNeighbors, removedNeighborIds };
+  }
+
+  const updatedFeat = turf.feature(updatedKf.geometry);
+  const workingMap = new Map<string, TerritoryGeometry>();
+
+  // 1) 확장/겹침 처리: updatedKf와 겹치는 모든 인접 세력에서 겹친 영역 차집합(difference)
+  for (const neighbor of candidates) {
+    try {
+      const neighborFeat = turf.feature(neighbor.geometry);
+      if (!turf.booleanIntersects(neighborFeat, updatedFeat)) continue;
+
+      const diff = turf.difference(
+        turf.featureCollection([neighborFeat, updatedFeat])
+      );
+      if (!diff || turf.area(diff) < 1_000_000) {
+        removedNeighborIds.push(neighbor.id);
+      } else if (
+        diff.geometry.type === 'Polygon' ||
+        diff.geometry.type === 'MultiPolygon'
+      ) {
+        workingMap.set(neighbor.id, diff.geometry);
+      }
+    } catch {
+      // ignore invalid geometry pair
+    }
+  }
+
+  // 2) 후퇴/축소 처리 (정점 편집 시): 원래 영토에서 빠진 영역(retreated)을 접경하던 인접 세력으로 자연스럽게 편입
+  if (options.previousGeometry) {
+    try {
+      const prevFeat = turf.feature(options.previousGeometry);
+      const retreated = turf.difference(
+        turf.featureCollection([prevFeat, updatedFeat])
+      );
+      if (
+        retreated &&
+        turf.area(retreated) >= 1_000_000 &&
+        (retreated.geometry.type === 'Polygon' ||
+          retreated.geometry.type === 'MultiPolygon')
+      ) {
+        // 후퇴 영역을 살짝 버퍼링해 원래 맞닿아 있던 인접 세력 탐색
+        const retreatedProbe = turf.buffer(retreated, 12, {
+          units: 'kilometers',
+          steps: 4,
+        });
+        if (retreatedProbe) {
+          let bestNeighbor: TerritoryKeyframe | null = null;
+          let bestOverlapArea = 0;
+
+          for (const neighbor of candidates) {
+            if (removedNeighborIds.includes(neighbor.id)) continue;
+            const currentGeom =
+              workingMap.get(neighbor.id) ?? neighbor.geometry;
+            const nFeat = turf.feature(currentGeom);
+            if (!turf.booleanIntersects(nFeat, retreatedProbe)) continue;
+
+            const inter = turf.intersect(
+              turf.featureCollection([nFeat, retreatedProbe])
+            );
+            const area = inter ? turf.area(inter) : 0;
+            if (area > bestOverlapArea) {
+              bestOverlapArea = area;
+              bestNeighbor = neighbor;
+            }
+          }
+
+          if (bestNeighbor) {
+            const baseGeom =
+              workingMap.get(bestNeighbor.id) ?? bestNeighbor.geometry;
+            const expanded = turf.union(
+              turf.featureCollection([turf.feature(baseGeom), retreated])
+            );
+            if (
+              expanded &&
+              (expanded.geometry.type === 'Polygon' ||
+                expanded.geometry.type === 'MultiPolygon')
+            ) {
+              workingMap.set(bestNeighbor.id, expanded.geometry);
+            }
+          }
+        }
+      }
+    } catch {
+      // ignore retreat union error
+    }
+  }
+
+  for (const neighbor of candidates) {
+    const nextGeom = workingMap.get(neighbor.id);
+    if (!nextGeom) continue;
+    updatedNeighbors.push({
+      ...neighbor,
+      geometry: nextGeom,
+      labelAnchor: computeLabelAnchor(nextGeom),
+    });
+  }
+
+  return { updatedNeighbors, removedNeighborIds };
+}
+
+/**
+ * 실시간 렌더링/모핑 시 서로 겹치는 CORE 영토들 사이의 중복 영역을 정리해
+ * 한 세력의 국경이 밀고 들어오면 인접 세력의 국경도 동시에 밀려나도록 보정
+ */
+export function resolveOverlappingCoreKeyframes<
+  T extends TerritoryKeyframe & { renderCacheKey?: string },
+>(keyframes: T[]): T[] {
+  const coreIndices: number[] = [];
+  for (let i = 0; i < keyframes.length; i += 1) {
+    if (keyframes[i].status === 'CORE') {
+      coreIndices.push(i);
+    }
+  }
+  if (coreIndices.length < 2) return keyframes;
+
+  // 최신 startTime 또는 모핑 중인 키프레임이 우선권을 갖고, 이전/정적 인접 영토를 밀어냄
+  const prioritized = [...coreIndices].sort((a, b) => {
+    const kfA = keyframes[a];
+    const kfB = keyframes[b];
+    const morphA = kfA.renderCacheKey?.startsWith('morph:') ? 1 : 0;
+    const morphB = kfB.renderCacheKey?.startsWith('morph:') ? 1 : 0;
+    if (morphA !== morphB) return morphB - morphA;
+    return kfB.startTime - kfA.startTime;
+  });
+
+  const out = [...keyframes];
+  const higherFeatures: Feature<TerritoryGeometry>[] = [];
+  const higherKeys: string[] = [];
+
+  for (const idx of prioritized) {
+    let kf = out[idx];
+    let currentGeom: TerritoryGeometry = kf.geometry;
+    let carved = false;
+
+    for (const higherFeat of higherFeatures) {
+      try {
+        const curFeat = turf.feature(currentGeom);
+        if (!turf.booleanIntersects(curFeat, higherFeat)) continue;
+        const diff = turf.difference(
+          turf.featureCollection([curFeat, higherFeat])
+        );
+        if (
+          diff &&
+          (diff.geometry.type === 'Polygon' ||
+            diff.geometry.type === 'MultiPolygon')
+        ) {
+          currentGeom = diff.geometry;
+          carved = true;
+        }
+      } catch {
+        // ignore invalid ring
+      }
+    }
+
+    if (carved) {
+      kf = {
+        ...kf,
+        geometry: currentGeom,
+        renderCacheKey: kf.renderCacheKey
+          ? `${kf.renderCacheKey}|carved:${higherKeys.join(',')}`
+          : undefined,
+      };
+      out[idx] = kf;
+    }
+
+    higherFeatures.push(turf.feature(kf.geometry));
+    higherKeys.push(kf.renderCacheKey ?? kf.id);
+  }
+
+  return out;
+}

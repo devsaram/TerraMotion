@@ -7,6 +7,7 @@ import {
   EyeOff,
   Flag,
   Image as ImageIcon,
+  Link2,
   Lock,
   Magnet,
   MousePointer2,
@@ -86,6 +87,12 @@ export function EditorLeftPanel({ mapController }: EditorLeftPanelProps) {
   const toggleSnapping = useEditorStore((s) => s.toggleSnapping);
   const coastlineClipEnabled = useEditorStore((s) => s.coastlineClipEnabled);
   const toggleCoastlineClip = useEditorStore((s) => s.toggleCoastlineClip);
+  const sharedBorderSyncEnabled = useEditorStore(
+    (s) => s.sharedBorderSyncEnabled
+  );
+  const toggleSharedBorderSync = useEditorStore(
+    (s) => s.toggleSharedBorderSync
+  );
   const mergeCandidateIds = useEditorStore((s) => s.mergeCandidateIds);
   const referenceImage = useEditorStore((s) => s.referenceImage);
   const setReferenceImage = useEditorStore((s) => s.setReferenceImage);
@@ -184,6 +191,19 @@ export function EditorLeftPanel({ mapController }: EditorLeftPanelProps) {
             편집 도구
           </span>
           <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={toggleSharedBorderSync}
+              className={`flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium transition ${
+                sharedBorderSyncEnabled
+                  ? 'bg-amber-400/20 text-amber-300 ring-1 ring-amber-400/40'
+                  : 'bg-slate-800 text-slate-500'
+              }`}
+              title="접경한 세력의 국경 변경 시 인접 세력 국경도 자동으로 함께 수정"
+            >
+              <Link2 className="h-3 w-3" />
+              접경
+            </button>
             <button
               type="button"
               onClick={toggleCoastlineClip}

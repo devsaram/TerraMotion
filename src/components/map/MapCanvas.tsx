@@ -10,6 +10,7 @@ import {
   simplifyTerritory,
   snapPolygonToLines,
   splitTerritoryByLine,
+  syncAdjacentTerritoryBorders,
 } from '@/engine/gis/spatialOps';
 import {
   clipTerritoryToCoastline,
@@ -232,7 +233,33 @@ export function MapCanvas({
         };
 
         editorState.pushUndoSnapshot(appState.project);
-        appState.upsertTerritoryKeyframe(newKf);
+
+        // 4) 접경 인접 세력 국경 자동 연동 (겹친 타 세력 영토를 새 국경선에 맞춰 자동 절단)
+        if (editorState.sharedBorderSyncEnabled) {
+          const { updatedNeighbors, removedNeighborIds } =
+            syncAdjacentTerritoryBorders(
+              newKf,
+              appState.project.territoryKeyframes,
+              { lockedEntityIds: useLayerStore.getState().lockedEntityIds }
+            );
+          const affectedCount =
+            updatedNeighbors.length + removedNeighborIds.length;
+          if (affectedCount > 0) {
+            appState.replaceTerritoryKeyframes(
+              [
+                ...updatedNeighbors.map((n) => n.id),
+                ...removedNeighborIds,
+              ],
+              [newKf, ...updatedNeighbors]
+            );
+            notes.push(`인접 ${affectedCount}개 세력 국경 연동`);
+          } else {
+            appState.upsertTerritoryKeyframe(newKf);
+          }
+        } else {
+          appState.upsertTerritoryKeyframe(newKf);
+        }
+
         appState.selectTarget({ kind: 'territory', id: newKf.id }, false);
         flashEditorToast(
           `${targetEntity.name} 영토 생성 완료${notes.length > 0 ? ` (${notes.join(', ')})` : ''}`

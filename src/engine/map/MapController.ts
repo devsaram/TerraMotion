@@ -25,6 +25,7 @@ import { TerraDrawManager } from '@/engine/gis/TerraDrawManager';
 import { BezierPenController } from '@/engine/gis/BezierPenController';
 import {
   extractBorderLines,
+  resolveOverlappingCoreKeyframes,
   snapCoordinateToLines,
 } from '@/engine/gis/spatialOps';
 import {
@@ -390,24 +391,27 @@ export class MapController {
     );
 
     const hiddenKfSet = new Set(payload.hiddenKeyframeIds ?? []);
-    const resolvedKeyframes = resolveKeyframesAtTime(
+    const activeResolved = resolveKeyframesAtTime(
       payload.project.territoryKeyframes,
       payload.currentTime,
       {
         isScrubbing: payload.isScrubbing,
         precompute: this.morphManager,
       }
-    )
-      .filter((kf) => !hiddenKfSet.has(kf.id))
-      .map((kf) => {
-        if (payload.clipToCoastline === false || !isLandMaskReady()) {
-          return kf;
-        }
-        return {
-          ...kf,
-          geometry: clipTerritoryToCoastline(kf.geometry, kf.renderCacheKey),
-        };
-      });
+    ).filter((kf) => !hiddenKfSet.has(kf.id));
+
+    // 접경한 CORE 세력들이 모핑/전환 중 겹칠 때 인접 세력의 국경도 함께 밀려나도록 자동 보정
+    const nonOverlapping = resolveOverlappingCoreKeyframes(activeResolved);
+
+    const resolvedKeyframes = nonOverlapping.map((kf) => {
+      if (payload.clipToCoastline === false || !isLandMaskReady()) {
+        return kf;
+      }
+      return {
+        ...kf,
+        geometry: clipTerritoryToCoastline(kf.geometry, kf.renderCacheKey),
+      };
+    });
 
     this.territoryLayer.update({
       entities: payload.project.entities,

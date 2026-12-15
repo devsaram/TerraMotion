@@ -1,5 +1,5 @@
 import { Check, Copy, Edit3, Minimize2, Trash2, Video, Waves, X } from 'lucide-react';
-import { useAppStore, useEditorStore } from '@/store';
+import { useAppStore, useEditorStore, useLayerStore } from '@/store';
 import type { MapController } from '@/engine/map/MapController';
 import type {
   ArrowStyle,
@@ -12,6 +12,7 @@ import {
   computeLabelAnchor,
   countPolygonVertices,
   simplifyTerritory,
+  syncAdjacentTerritoryBorders,
 } from '@/engine/gis/spatialOps';
 import {
   clipTerritoryToCoastline,
@@ -29,6 +30,9 @@ export function EditorInspector({ mapController }: EditorInspectorProps) {
   const selectTarget = useAppStore((s) => s.selectTarget);
   const updateEntity = useAppStore((s) => s.updateEntity);
   const upsertTerritoryKeyframe = useAppStore((s) => s.upsertTerritoryKeyframe);
+  const replaceTerritoryKeyframes = useAppStore(
+    (s) => s.replaceTerritoryKeyframes
+  );
   const deleteTerritoryKeyframe = useAppStore((s) => s.deleteTerritoryKeyframe);
   const upsertCameraKeyframe = useAppStore((s) => s.upsertCameraKeyframe);
   const deleteCameraKeyframe = useAppStore((s) => s.deleteCameraKeyframe);
@@ -179,11 +183,42 @@ export function EditorInspector({ mapController }: EditorInspectorProps) {
       setEditingVerticesKeyframeId(null);
       if (updated) {
         pushUndoSnapshot(project);
-        upsertTerritoryKeyframe({
+        const updatedKf = {
           ...kf,
           geometry: updated,
           labelAnchor: computeLabelAnchor(updated),
-        });
+        };
+
+        if (useEditorStore.getState().sharedBorderSyncEnabled) {
+          const { updatedNeighbors, removedNeighborIds } =
+            syncAdjacentTerritoryBorders(
+              updatedKf,
+              project.territoryKeyframes,
+              {
+                previousGeometry: kf.geometry,
+                lockedEntityIds: useLayerStore.getState().lockedEntityIds,
+              }
+            );
+          const affected =
+            updatedNeighbors.length + removedNeighborIds.length;
+          if (affected > 0) {
+            replaceTerritoryKeyframes(
+              [
+                kf.id,
+                ...updatedNeighbors.map((n) => n.id),
+                ...removedNeighborIds,
+              ],
+              [updatedKf, ...updatedNeighbors]
+            );
+            setStatusMessage(
+              `정점 수정 및 인접 ${affected}개 세력 국경 자동 연동 완료`
+            );
+            window.setTimeout(() => setStatusMessage(null), 2800);
+            return;
+          }
+        }
+
+        upsertTerritoryKeyframe(updatedKf);
         setStatusMessage('정점 수정 사항이 영토 키프레임에 반영되었습니다.');
         window.setTimeout(() => setStatusMessage(null), 2500);
       }
