@@ -6,7 +6,6 @@ import {
   FilePlus2,
   FolderOpen,
   GitFork,
-  Globe2,
   HelpCircle,
   Keyboard,
   Layers,

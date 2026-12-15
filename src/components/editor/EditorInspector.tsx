@@ -172,7 +172,7 @@ export function EditorInspector({ mapController }: EditorInspectorProps) {
       setEditingVerticesKeyframeId(kf.id);
       mapController?.startVertexEdit(kf.geometry);
       setStatusMessage(
-        '정점(흰색) 드래그=이동 · 중간점(파랑) 드래그=정점 추가 · 우클릭/Alt+클릭=정점 삭제'
+        '흰색 정점=이동 · 하늘색 베지어 핸들=곡률 조절 · 초록 중간점=정점 추가 · 우클릭=삭제'
       );
     };
 
@@ -356,10 +356,11 @@ export function EditorInspector({ mapController }: EditorInspectorProps) {
                 </button>
               </div>
               <p className="text-[10px] leading-relaxed text-slate-400">
-                <strong className="text-white">흰색 점</strong> 드래그=이동 ·{' '}
-                <strong className="text-sky-300">파란 점</strong> 드래그=새 정점
-                추가 · <strong className="text-red-300">우클릭/Alt+클릭</strong>
-                =삭제
+                <strong className="text-white">흰색 점</strong>=이동 ·{' '}
+                <strong className="text-sky-300">하늘색 핸들</strong>=곡률 조절
+                (Alt: 한쪽 꺾기) ·{' '}
+                <strong className="text-emerald-300">초록 중간점</strong>=정점
+                추가 · <strong className="text-red-300">우클릭</strong>=삭제
               </p>
             </div>
           )}

@@ -255,6 +255,10 @@ export class BezierPenController {
     }
   }
 
+  public isEnabled(): boolean {
+    return this.enabled;
+  }
+
   public setEnabled(enabled: boolean): void {
     if (this.enabled === enabled) return;
     this.enabled = enabled;
@@ -419,10 +423,21 @@ export class BezierPenController {
       return;
     }
 
-    // 3. 새 앵커 추가 (기본은 직선 리니어, 드래그하면 베지어 핸들 생성)
+    // 3. 새 앵커 추가 (auto 모드에서는 이전 점과의 변 25% 위치에 베지어 핸들을 자동 생성해 즉시 곡선 조절 가능)
+    const prevAnchor = this.anchors[this.anchors.length - 1];
+    let autoHandleIn: [number, number] | null = null;
+    if (this.subMode === 'auto' && prevAnchor) {
+      const [px, py] = prevAnchor.point;
+      const [cx, cy] = coord;
+      if (!prevAnchor.handleOut) {
+        prevAnchor.handleOut = [px + (cx - px) * 0.25, py + (cy - py) * 0.25];
+      }
+      autoHandleIn = [cx + (px - cx) * 0.25, cy + (py - cy) * 0.25];
+    }
+
     this.anchors.push({
       point: coord,
-      handleIn: null,
+      handleIn: autoHandleIn,
       handleOut: null,
     });
     this.callbacks.onAnchorsChange?.(this.anchors.length);

@@ -257,6 +257,11 @@ export class MapController {
 
   private bindInteractions(): void {
     this.map.on('click', (e) => {
+      // 정점 편집 중이거나 베지어 펜툴 활성 중에는 일반 객체 선택 클릭을 막아 편집이 끊기지 않도록 보호
+      if (this.vertexEditor.isActive() || this.bezierPen.isEnabled()) {
+        return;
+      }
+
       this.callbacks.onMapClickCoordinate?.([e.lngLat.lng, e.lngLat.lat]);
 
       const battleFeatures = this.map.queryRenderedFeatures(e.point, {
@@ -521,6 +526,7 @@ export class MapController {
     this.map.once('style.load', () => {
       this.isLoaded = true;
       this.initCustomLayers();
+      this.vertexEditor.reattachAfterStyleLoad();
       const toSync = this.pendingSync ?? this.lastSyncPayload;
       if (toSync) {
         this.syncState(toSync);
