@@ -433,7 +433,9 @@ export function MapCanvas({
     const snappingActive =
       mode === 'editor' &&
       snappingEnabled &&
-      (activeTool === 'pen' || activeTool === 'freehand');
+      (activeTool === 'pen' ||
+        activeTool === 'freehand' ||
+        editingVerticesKeyframeId !== null);
 
     controllerRef.current?.syncState({
       project,
@@ -476,6 +478,7 @@ export function MapCanvas({
     snappingEnabled,
     referenceImage,
     activeTool,
+    editingVerticesKeyframeId,
     cameraScriptingEnabled,
     isPlaying,
     isScrubbing,
@@ -496,11 +499,11 @@ export function MapCanvas({
 
       const needsTerraDraw =
         !useBezierPen &&
+        editingVerticesKeyframeId === null &&
         (activeTool === 'freehand' ||
           activeTool === 'split' ||
           activeTool === 'arrow' ||
-          activeTool === 'unit' ||
-          editingVerticesKeyframeId !== null);
+          activeTool === 'unit');
       controllerRef.current?.setDrawMode(needsTerraDraw, activeTool, false);
     } else if (isDrawQuiz) {
       controllerRef.current?.setBezierPenMode(false);

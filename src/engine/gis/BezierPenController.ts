@@ -143,6 +143,8 @@ export class BezierPenController {
   private dragStartPx: { x: number; y: number } | null = null;
   private dragAnchorIndex = -1;
   private dragClosing = false;
+  /** 기존 앵커나 핸들 노브를 그리기 도중 직접 수정할 때의 모드 */
+  private dragExistingKind: 'anchor' | 'handleIn' | 'handleOut' | null = null;
 
   constructor(map: MapLibreMap, callbacks: BezierPenCallbacks) {
     this.map = map;
@@ -263,6 +265,7 @@ export class BezierPenController {
       this.map.getCanvas().style.cursor = 'crosshair';
       this.map.on('mousedown', this.handleMouseDown);
       this.map.on('mousemove', this.handleMouseMove);
+      this.map.on('contextmenu', this.handleContextMenu);
       window.addEventListener('mouseup', this.handleWindowMouseUp);
       this.render();
     } else {
@@ -271,6 +274,7 @@ export class BezierPenController {
       this.map.getCanvas().style.cursor = '';
       this.map.off('mousedown', this.handleMouseDown);
       this.map.off('mousemove', this.handleMouseMove);
+      this.map.off('contextmenu', this.handleContextMenu);
       window.removeEventListener('mouseup', this.handleWindowMouseUp);
       // 다른 툴(선택 툴 등)로 전환해도 그리던 베지어 경계(anchors)는 유지하고 러버밴드 프리뷰만 숨김
       this.cursorCoord = null;
@@ -279,6 +283,7 @@ export class BezierPenController {
       this.dragAnchorIndex = -1;
       this.dragStartPx = null;
       this.dragClosing = false;
+      this.dragExistingKind = null;
       this.render();
     }
   }
@@ -329,11 +334,58 @@ export class BezierPenController {
     return Math.hypot(projected.x - eventPoint.x, projected.y - eventPoint.y) <= radiusPx;
   }
 
+  private handleContextMenu = (e: MapMouseEvent): void => {
+    if (!this.enabled) return;
+    // 이미 찍은 정점을 우클릭하면 해당 정점 삭제
+    for (let i = this.anchors.length - 1; i >= 0; i -= 1) {
+      if (this.isNearPoint(e.point, this.anchors[i].point, 13)) {
+        e.preventDefault();
+        this.anchors.splice(i, 1);
+        this.callbacks.onAnchorsChange?.(this.anchors.length);
+        this.render();
+        return;
+      }
+    }
+  };
+
   private handleMouseDown = (e: MapMouseEvent): void => {
     if (!this.enabled || e.originalEvent.button !== 0) return;
     e.preventDefault();
 
     const coord: [number, number] = [e.lngLat.lng, e.lngLat.lat];
+
+    // 0. 기존 베지어 핸들 노브(handleIn / handleOut)를 클릭하면 바로 곡률 재조절
+    for (let i = this.anchors.length - 1; i >= 0; i -= 1) {
+      const a = this.anchors[i];
+      if (a.handleOut && this.isNearPoint(e.point, a.handleOut, 12)) {
+        this.isDraggingHandle = true;
+        this.dragExistingKind = 'handleOut';
+        this.dragAnchorIndex = i;
+        this.dragStartPx = { x: e.point.x, y: e.point.y };
+        return;
+      }
+      if (a.handleIn && this.isNearPoint(e.point, a.handleIn, 12)) {
+        this.isDraggingHandle = true;
+        this.dragExistingKind = 'handleIn';
+        this.dragAnchorIndex = i;
+        this.dragStartPx = { x: e.point.x, y: e.point.y };
+        return;
+      }
+    }
+
+    // 0-b. 기존에 찍은 중간 앵커(첫 점/마지막 점 제외, 또는 Cmd/Ctrl 누른 상태)를 드래그해 위치 자유 이동
+    for (let i = 0; i < this.anchors.length; i += 1) {
+      const isCloseFirst = i === 0 && this.anchors.length >= 3 && !e.originalEvent.metaKey && !e.originalEvent.ctrlKey;
+      const isLastReset = i === this.anchors.length - 1 && !e.originalEvent.metaKey && !e.originalEvent.ctrlKey;
+      if (isCloseFirst || isLastReset) continue;
+      if (this.isNearPoint(e.point, this.anchors[i].point, 12)) {
+        this.isDraggingHandle = true;
+        this.dragExistingKind = 'anchor';
+        this.dragAnchorIndex = i;
+        this.dragStartPx = { x: e.point.x, y: e.point.y };
+        return;
+      }
+    }
 
     // 1. 첫 번째 앵커 클릭 시 도형 닫기 (≥ 3개 앵커)
     if (
@@ -390,18 +442,57 @@ export class BezierPenController {
     const coord: [number, number] = [e.lngLat.lng, e.lngLat.lat];
     this.cursorCoord = coord;
 
-    // 핸들 드래그 중
+    // 핸들 또는 기존 앵커 드래그 중
     if (
       this.isDraggingHandle &&
       this.dragAnchorIndex >= 0 &&
       this.dragStartPx
     ) {
+      const anchor = this.anchors[this.dragAnchorIndex];
+
+      // 기존 앵커 위치 이동 (연결된 핸들도 함께 평행 이동)
+      if (this.dragExistingKind === 'anchor') {
+        const dx = coord[0] - anchor.point[0];
+        const dy = coord[1] - anchor.point[1];
+        anchor.point = coord;
+        if (anchor.handleIn) {
+          anchor.handleIn = [anchor.handleIn[0] + dx, anchor.handleIn[1] + dy];
+        }
+        if (anchor.handleOut) {
+          anchor.handleOut = [anchor.handleOut[0] + dx, anchor.handleOut[1] + dy];
+        }
+        this.render();
+        return;
+      }
+
+      // 기존 핸들 노브(handleIn / handleOut) 직접 재조절
+      if (
+        this.dragExistingKind === 'handleIn' ||
+        this.dragExistingKind === 'handleOut'
+      ) {
+        const [ax, ay] = anchor.point;
+        const [cx, cy] = coord;
+        const mirrored: [number, number] = [2 * ax - cx, 2 * ay - cy];
+        if (this.dragExistingKind === 'handleOut') {
+          anchor.handleOut = [cx, cy];
+          if (!e.originalEvent.altKey && anchor.handleIn) {
+            anchor.handleIn = mirrored;
+          }
+        } else {
+          anchor.handleIn = [cx, cy];
+          if (!e.originalEvent.altKey && anchor.handleOut) {
+            anchor.handleOut = mirrored;
+          }
+        }
+        this.render();
+        return;
+      }
+
       const movedPx = Math.hypot(
         e.point.x - this.dragStartPx.x,
         e.point.y - this.dragStartPx.y
       );
       if (movedPx >= 4) {
-        const anchor = this.anchors[this.dragAnchorIndex];
         const [ax, ay] = anchor.point;
         const [cx, cy] = coord;
         const mirrored: [number, number] = [2 * ax - cx, 2 * ay - cy];
@@ -436,6 +527,7 @@ export class BezierPenController {
     this.dragAnchorIndex = -1;
     this.dragStartPx = null;
     this.dragClosing = false;
+    this.dragExistingKind = null;
 
     if (shouldClose) {
       this.finish();

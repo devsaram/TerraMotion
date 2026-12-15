@@ -169,13 +169,11 @@ export function EditorInspector({ mapController }: EditorInspectorProps) {
     const vertexCount = countPolygonVertices(kf.geometry);
 
     const handleStartVertexEdit = () => {
-      if (kf.geometry.type !== 'Polygon') {
-        setStatusMessage('MultiPolygon은 분할 후 개별 Polygon으로 정점 편집이 가능합니다.');
-        return;
-      }
       setEditingVerticesKeyframeId(kf.id);
       mapController?.startVertexEdit(kf.geometry);
-      setStatusMessage('정점(Vertex) 핸들을 드래그해 국경선을 수정한 뒤 [적용]을 누르세요.');
+      setStatusMessage(
+        '정점(흰색) 드래그=이동 · 중간점(파랑) 드래그=정점 추가 · 우클릭/Alt+클릭=정점 삭제'
+      );
     };
 
     const handleApplyVertexEdit = () => {
@@ -338,23 +336,31 @@ export function EditorInspector({ mapController }: EditorInspectorProps) {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-1.5">
-              <button
-                type="button"
-                onClick={handleApplyVertexEdit}
-                className="flex items-center justify-center gap-1 rounded-lg bg-emerald-500 px-2 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400"
-              >
-                <Check className="h-3.5 w-3.5" />
-                정점 적용
-              </button>
-              <button
-                type="button"
-                onClick={handleCancelVertexEdit}
-                className="flex items-center justify-center gap-1 rounded-lg bg-slate-800 px-2 py-1.5 text-xs text-slate-300 hover:bg-slate-700"
-              >
-                <X className="h-3.5 w-3.5" />
-                취소
-              </button>
+            <div className="space-y-2">
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleApplyVertexEdit}
+                  className="flex items-center justify-center gap-1 rounded-lg bg-emerald-500 px-2 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400"
+                >
+                  <Check className="h-3.5 w-3.5" />
+                  정점 적용
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCancelVertexEdit}
+                  className="flex items-center justify-center gap-1 rounded-lg bg-slate-800 px-2 py-1.5 text-xs text-slate-300 hover:bg-slate-700"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  취소
+                </button>
+              </div>
+              <p className="text-[10px] leading-relaxed text-slate-400">
+                <strong className="text-white">흰색 점</strong> 드래그=이동 ·{' '}
+                <strong className="text-sky-300">파란 점</strong> 드래그=새 정점
+                추가 · <strong className="text-red-300">우클릭/Alt+클릭</strong>
+                =삭제
+              </p>
             </div>
           )}
         </div>

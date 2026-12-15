@@ -23,6 +23,7 @@ import { CityLayer } from './layers/CityLayer';
 import { ImageOverlayLayer } from './layers/ImageOverlayLayer';
 import { TerraDrawManager } from '@/engine/gis/TerraDrawManager';
 import { BezierPenController } from '@/engine/gis/BezierPenController';
+import { VertexEditController } from '@/engine/gis/VertexEditController';
 import {
   extractBorderLines,
   resolveOverlappingCoreKeyframes,
@@ -94,6 +95,7 @@ export class MapController {
   private imageOverlayLayer: ImageOverlayLayer;
   private drawManager: TerraDrawManager;
   private bezierPen: BezierPenController;
+  private vertexEditor: VertexEditController;
   private morphManager: MorphPrecomputeManager;
   private isLoaded = false;
   private pendingSync: MapSyncPayload | null = null;
@@ -137,6 +139,19 @@ export class MapController {
         this.callbacks.onDrawPolygonComplete?.(polygon, 'pen');
       },
     });
+    this.vertexEditor = new VertexEditController(this.map, () => {
+      const payload = this.lastSyncPayload;
+      if (!payload) return [];
+      const activeKfs = payload.project.territoryKeyframes.filter(
+        (kf) =>
+          kf.startTime <= payload.currentTime &&
+          payload.currentTime <= kf.endTime
+      );
+      return extractBorderLines(
+        activeKfs,
+        payload.selectedKeyframeId ?? undefined
+      );
+    });
     this.morphManager = new MorphPrecomputeManager(() => {
       if (this.isLoaded && this.lastSyncPayload) {
         this.refreshTerritoryLayer(this.lastSyncPayload);
@@ -175,6 +190,7 @@ export class MapController {
     this.battleLayer.init();
     this.eventPinLayer.init();
     this.bezierPen.initLayers();
+    this.vertexEditor.initLayers();
 
     // 자석 스내핑 가이드 포인트 레이어
     if (!this.map.getSource(SNAP_INDICATOR_SOURCE_ID)) {
@@ -448,6 +464,7 @@ export class MapController {
       );
     }
 
+    this.vertexEditor.setSnappingEnabled(Boolean(payload.snappingActive));
     this.imageOverlayLayer.update(payload.referenceImage ?? null);
 
     this.refreshTerritoryLayer(payload);
@@ -559,17 +576,17 @@ export class MapController {
     return this.drawManager.getLatestPolygon();
   }
 
-  public startVertexEdit(polygon: Polygon): void {
+  public startVertexEdit(geometry: TerritoryGeometry): void {
     if (!this.isLoaded) return;
-    this.drawManager.loadPolygonForVertexEdit(polygon);
+    this.vertexEditor.start(geometry);
   }
 
-  public finishVertexEdit(): Polygon | null {
-    return this.drawManager.finishVertexEdit();
+  public finishVertexEdit(): TerritoryGeometry | null {
+    return this.vertexEditor.finish();
   }
 
   public cancelVertexEdit(): void {
-    this.drawManager.cancelVertexEdit();
+    this.vertexEditor.cancel();
   }
 
   public clearDrawnShapes(): void {
@@ -645,6 +662,7 @@ export class MapController {
   }
 
   public destroy(): void {
+    this.vertexEditor.destroy();
     this.imageOverlayLayer.destroy();
     this.bezierPen.destroy();
     this.morphManager.destroy();
