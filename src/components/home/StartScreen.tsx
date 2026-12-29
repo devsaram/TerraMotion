@@ -6,7 +6,6 @@ import {
   FilePlus2,
   FolderOpen,
   GitFork,
-  HelpCircle,
   Keyboard,
   Layers,
   PenTool,
@@ -51,10 +50,10 @@ const FEATURES = [
     desc: 'Web Worker 사전 정점 매칭으로 부드러운 국경 모핑, 곡선 화살표·유닛 이동, 교전 파동 이펙트를 구현합니다.',
   },
   {
-    icon: HelpCircle,
+    icon: Layers,
     accent: 'text-sky-400 bg-sky-500/10 border-sky-500/25',
-    title: '4종 인터랙티브 역사 지도 퀴즈',
-    desc: '영토 맞히기, 시대 추론, 전투 애니메이션 맞히기, 그리고 Turf.js IoU 채점 기반 국경 그리기 챌린지를 제공합니다.',
+    title: '인접 세력 국경 연동 & 정점 편집',
+    desc: '접경한 세력의 국경을 수정하면 인접 국가 경계도 자동 동기화되며, 펜툴 정점과 베지어 핸들로 자유롭게 다듬을 수 있습니다.',
   },
 ];
 
@@ -263,7 +262,7 @@ export function StartScreen() {
                   예시 지도 감상 (뷰어)
                 </div>
                 <p className="text-xs leading-relaxed text-slate-400">
-                  삼국시대(370–668) 영토 변화·전투 애니메이션·퀴즈를 체험합니다.
+                  삼국시대(370–668) 영토 변화·전투 애니메이션을 체험합니다.
                 </p>
               </div>
             </button>

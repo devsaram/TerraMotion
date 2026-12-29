@@ -42,13 +42,12 @@ export function createBlankProject(options?: {
     battleNodes: [],
     eventPins: [],
     cities: [],
-    quizItems: [],
   };
 }
 
 /**
  * Phase 1 검증용 샘플 시나리오: 한반도 삼국시대 영토 변화 (서기 370년 ~ 668년)
- * - 세력, 영토 키프레임(시대별 변화 + 상태), 카메라 워킹, 전투/작전 화살표, 사건 핀, 퀴즈 포함
+ * - 세력, 영토 키프레임(시대별 변화 + 상태), 카메라 워킹, 전투/작전 화살표, 사건 핀 포함
  */
 export const SAMPLE_PROJECT: Project = {
   id: 'three-kingdoms-korea',
@@ -534,49 +533,6 @@ export const SAMPLE_PROJECT: Project = {
       startTime: 370,
       endTime: 532,
       isCapital: false,
-    },
-  ],
-  quizItems: [
-    {
-      id: 'quiz-1',
-      type: 'LOCATE_TERRITORY',
-      prompt: '서기 475년 기준, 한강 유역을 장악하고 남진한 국가는 지도에서 어디인가요? 해당 영토를 클릭하세요.',
-      hiddenLayers: ['entityLabels', 'eventPins'],
-      targetKeyframeOrNodeId: 'kf-goguryeo-475',
-      targetTime: 475,
-      passThreshold: 1,
-    },
-    {
-      id: 'quiz-2',
-      type: 'GUESS_ERA',
-      prompt: '국명이 숨겨진 현재 국경선 배치를 보고 정확한 연도를 추론해 보세요. (허용 오차 ±30년)',
-      hiddenLayers: ['entityLabels', 'timelineYear'],
-      targetKeyframeOrNodeId: 'kf-silla-551',
-      targetTime: 560,
-      passThreshold: 30,
-    },
-    {
-      id: 'quiz-3',
-      type: 'GUESS_BATTLE',
-      prompt: '청천강 일대 부대 이동 경로와 교전 지점을 보고 해당 전투명을 맞혀 보세요.',
-      hiddenLayers: ['battleLabels', 'entityLabels'],
-      targetKeyframeOrNodeId: 'battle-salsu',
-      targetTime: 612,
-      passThreshold: 1,
-      choices: [
-        { id: 'battle-salsu', label: '살수 대첩 (612)' },
-        { id: 'battle-hansung', label: '한성 전투 (475)' },
-        { id: 'battle-hwangsanbeol', label: '황산벌 전투 (660)' },
-      ],
-    },
-    {
-      id: 'quiz-4',
-      type: 'DRAW_BORDER',
-      prompt: '백지도 위에 6세기 신라의 영토를 펜툴로 직접 그려보세요! (통과 기준: IoU 50% 이상)',
-      hiddenLayers: ['entityLabels', 'eventPins'],
-      targetKeyframeOrNodeId: 'kf-silla-551',
-      targetTime: 560,
-      passThreshold: 0.5,
     },
   ],
 };

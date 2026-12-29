@@ -1,7 +1,6 @@
 import type { HistoricalTimestamp, TimeRange } from './time';
 import type { Entity, TerritoryKeyframe } from './entity';
 import type { BattleNode, Campaign, TacticalPath } from './campaign';
-import type { QuizItem } from './quiz';
 
 export type BaseMapStyleId = 'historical-terrain' | 'historical-minimal' | 'dark-atlas';
 
@@ -71,5 +70,4 @@ export interface Project {
   battleNodes: BattleNode[];
   eventPins: EventPin[];
   cities: HistoricalCity[];
-  quizItems: QuizItem[];
 }

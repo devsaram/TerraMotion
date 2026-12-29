@@ -3,7 +3,7 @@
   <h1>TerraMotion</h1>
   <p><strong>역사 전용 모션 GIS 에디터 &amp; 뷰어 (Historical Motion GIS Editor &amp; Viewer)</strong></p>
   <p>
-    현대 국경이 제거된 역사 백지도 위에서 시대별 영토 변화, 국경 모핑 애니메이션, 전투 작전 화살표 및 부대 이동을 감상하고 직접 제작·퀴즈로 학습할 수 있는 웹 스튜디오입니다.
+    현대 국경이 제거된 역사 백지도 위에서 시대별 영토 변화, 국경 모핑 애니메이션, 전투 작전 화살표 및 부대 이동을 감상하고 직접 제작할 수 있는 웹 스튜디오입니다.
   </p>
   <p>
     <a href="https://terramotion.vercel.app/" target="_blank"><strong>https://terramotion.vercel.app/</strong></a>
@@ -33,12 +33,6 @@
 * **세력별 멀티트랙 타임라인:** 세력별 독립 영토 트랙 + 동일 세력 내 겹치는 키프레임 자동 서브 레인 분리(겹침 방지), 작전 화살표·교전 트랙, 현재 지도 뷰 캡처 카메라 워킹 트랙
 * **내보내기 & 캐싱:** 편집용 `.terramotion.json` 내보내기/불러오기, 공유 아크 압축 **TopoJSON(`.topo.json`)** 배포 번들 내보내기, L1 메모리 LRU + L2 IndexedDB 캐싱
 
-### 4. 인터랙티브 퀴즈 모드 (Map Quiz)
-* **영토/위치 맞히기 (`LOCATE_TERRITORY`):** 라벨을 숨긴 지도에서 해당 국가 영토 클릭
-* **시대 추론 퀴즈 (`GUESS_ERA`):** 국경선 배치만 보고 타임라인 슬라이더로 연도 추론
-* **전투 맞히기 (`GUESS_BATTLE`):** 작전 화살표와 유닛 이동 루프 애니메이션을 보고 전투명 맞히기
-* **국경 그리기 챌린지 (`DRAW_BORDER`):** 백지도 위에 펜툴/자유곡선으로 영토를 그리면 `Turf.js` **IoU(교집합/합집합)** 유사도로 채점 및 정답 비교 오버레이 표시
-
 ---
 
 ## 기술 스택
@@ -62,8 +56,8 @@ TerraMotion/
 ├── public/                     # 파비콘, webmanifest, 다크/라이트 브랜드 로고 (logo.svg, logo_light.svg)
 ├── vercel.json                 # Vercel Vite SPA 리라이트 및 정적 자산 캐시 헤더 설정
 └── src/
-    ├── types/                  # 도메인 데이터 모델 (Entity, TerritoryKeyframe, Campaign, Project, QuizItem 등)
-    ├── store/                  # Zustand 중앙 상태 스토어 (App, Timeline, Layer, Editor, Quiz)
+    ├── types/                  # 도메인 데이터 모델 (Entity, TerritoryKeyframe, Campaign, Project 등)
+    ├── store/                  # Zustand 중앙 상태 스토어 (App, Timeline, Layer, Editor)
     ├── data/                   # 삼국시대(370–668) 샘플 시나리오, 백지 프로젝트 팩토리, 9개 대륙/권역 프리셋
     ├── engine/
     │   ├── map/                # MapController, 커스텀 백지도, Territory/City/Battle/EventPin/ImageOverlay 레이어
@@ -76,7 +70,6 @@ TerraMotion/
         ├── map/                # MapCanvas
         ├── viewer/             # ViewerLayout, FloatingSearchAndLayers, ViewerTopActions, DetailDrawer, TimelineDock
         ├── editor/             # EditorLayout, EditorHeader, EditorLeftPanel, EditorInspector, MultiTrackTimeline
-        ├── quiz/               # QuizHUD (4종 퀴즈 + IoU 채점 리포트)
         └── common/             # NewProjectModal, BrandLogo, ThemeToggleButton, YearInput
 ```
 

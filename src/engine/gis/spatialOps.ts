@@ -3,31 +3,6 @@ import type { Feature, LineString, MultiPolygon, Point, Polygon } from 'geojson'
 import type { TerritoryGeometry, TerritoryKeyframe } from '@/types';
 
 /**
- * Section 3.5: 국경 그리기 챌린지 IoU (Intersection over Union) 채점
- * 반환값: 0.0 ~ 1.0
- */
-export function calculateTerritoryIoU(
-  drawn: TerritoryGeometry,
-  target: TerritoryGeometry
-): number {
-  const f1 = turf.feature(drawn);
-  const f2 = turf.feature(target);
-  const pair = turf.featureCollection([f1, f2]);
-
-  const intersection = turf.intersect(pair);
-  if (!intersection) return 0;
-
-  const union = turf.union(pair);
-  if (!union) return 0;
-
-  const interArea = turf.area(intersection);
-  const unionArea = turf.area(union);
-  if (unionArea <= 0) return 0;
-
-  return Math.min(1, Math.max(0, interArea / unionArea));
-}
-
-/**
  * Section 3.2: 영토 병합 (Boolean Union)
  */
 export function mergeTerritories(

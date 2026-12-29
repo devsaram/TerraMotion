@@ -81,7 +81,6 @@ export class TerraDrawManager {
           sourceMode
         );
         // 에디터 모드에서는 완료된 폴리곤을 TerritoryLayer로 이관하므로 임시 스케치 정리
-        // 퀴즈 DRAW_BORDER 모드(keepDrawnFeatures=true)에서는 채점 전까지 스케치 유지
         if (!this.keepDrawnFeatures && this.activeEditFeatureId !== String(id)) {
           this.draw?.removeFeatures([id]);
         }
