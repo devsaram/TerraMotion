@@ -4,7 +4,7 @@ import { EditorLeftPanel } from './EditorLeftPanel';
 import { EditorInspector } from './EditorInspector';
 import { MultiTrackTimeline } from './MultiTrackTimeline';
 import type { MapController } from '@/engine/map/MapController';
-import { useAppStore, useEditorStore } from '@/store';
+import { useAppStore, useEditorStore, useTimelineStore } from '@/store';
 
 interface EditorLayoutProps {
   mapController: MapController | null;
@@ -37,10 +37,16 @@ export function EditorLayout({ mapController, children }: EditorLayoutProps) {
         e.preventDefault();
         if (e.shiftKey) {
           const next = editor.popRedo(app.project);
-          if (next) app.setProject(next);
+          if (next) {
+            app.setProject(next);
+            useTimelineStore.getState().setTimeRange(next.timeRange);
+          }
         } else {
           const prev = editor.popUndo(app.project);
-          if (prev) app.setProject(prev);
+          if (prev) {
+            app.setProject(prev);
+            useTimelineStore.getState().setTimeRange(prev.timeRange);
+          }
         }
         return;
       }

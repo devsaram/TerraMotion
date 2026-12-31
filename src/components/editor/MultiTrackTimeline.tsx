@@ -1,8 +1,10 @@
-import { Pause, Play, Plus, Video } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { CalendarRange, Check, Pause, Play, Plus, Video, X } from 'lucide-react';
 import { useAppStore, useEditorStore, useTimelineStore } from '@/store';
 import type { MapController } from '@/engine/map/MapController';
 import type { TerritoryStatus } from '@/types';
 import { formatHistoricalTime } from '@/utils/timeFormat';
+import { YearInput } from '@/components/common/YearInput';
 
 interface MultiTrackTimelineProps {
   mapController: MapController | null;
@@ -54,18 +56,72 @@ export function MultiTrackTimeline({ mapController }: MultiTrackTimelineProps) {
   const selection = useAppStore((s) => s.selection);
   const selectTarget = useAppStore((s) => s.selectTarget);
   const upsertCameraKeyframe = useAppStore((s) => s.upsertCameraKeyframe);
+  const updateProjectTimeRange = useAppStore((s) => s.updateProjectTimeRange);
 
   const activeEntityId = useEditorStore((s) => s.activeEntityId);
   const setActiveEntityId = useEditorStore((s) => s.setActiveEntityId);
   const pushUndoSnapshot = useEditorStore((s) => s.pushUndoSnapshot);
+  const setSaveStatus = useEditorStore((s) => s.setSaveStatus);
   const setStatusMessage = useEditorStore((s) => s.setStatusMessage);
 
   const currentTime = useTimelineStore((s) => s.currentTime);
   const timeRange = useTimelineStore((s) => s.timeRange);
+  const setTimeRange = useTimelineStore((s) => s.setTimeRange);
   const isPlaying = useTimelineStore((s) => s.isPlaying);
   const togglePlay = useTimelineStore((s) => s.togglePlay);
   const setCurrentTime = useTimelineStore((s) => s.setCurrentTime);
   const setScrubbing = useTimelineStore((s) => s.setScrubbing);
+
+  const [rangeEditorOpen, setRangeEditorOpen] = useState(false);
+  const [draftStart, setDraftStart] = useState(timeRange.start);
+  const [draftEnd, setDraftEnd] = useState(timeRange.end);
+  const rangePopoverRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!rangeEditorOpen) return;
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (
+        rangePopoverRef.current &&
+        !rangePopoverRef.current.contains(e.target as Node)
+      ) {
+        setRangeEditorOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setRangeEditorOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [rangeEditorOpen]);
+
+  const handleOpenRangeEditor = () => {
+    setDraftStart(timeRange.start);
+    setDraftEnd(timeRange.end);
+    setRangeEditorOpen((prev) => !prev);
+  };
+
+  const isRangeValid = draftEnd > draftStart;
+
+  const handleApplyTimeRange = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isRangeValid) return;
+    const nextRange = { start: draftStart, end: draftEnd };
+    pushUndoSnapshot(project);
+    updateProjectTimeRange(nextRange);
+    setTimeRange(nextRange);
+    setSaveStatus('unsaved');
+    setRangeEditorOpen(false);
+    setStatusMessage(
+      `프로젝트 연도 범위가 ${formatHistoricalTime(nextRange.start)} ~ ${formatHistoricalTime(nextRange.end)}(으)로 변경되었습니다.`
+    );
+    window.setTimeout(() => setStatusMessage(null), 2600);
+  };
 
   const span = Math.max(1, timeRange.end - timeRange.start);
   const toPercent = (t: number) =>
@@ -133,10 +189,112 @@ export function MultiTrackTimeline({ mapController }: MultiTrackTimelineProps) {
           className="w-1/2 accent-amber-400"
         />
 
-        <span className="text-[11px] text-slate-400">
-          {formatHistoricalTime(timeRange.start)} ~{' '}
-          {formatHistoricalTime(timeRange.end)}
-        </span>
+        <div ref={rangePopoverRef} className="relative">
+          <button
+            type="button"
+            onClick={handleOpenRangeEditor}
+            className="flex items-center gap-1.5 rounded-md border border-slate-700/80 bg-slate-900 px-2 py-1 text-[11px] text-slate-300 transition hover:border-amber-400/60 hover:text-amber-300"
+            title="프로젝트 연도 범위 수정"
+          >
+            <CalendarRange className="h-3.5 w-3.5 text-amber-400" />
+            <span>
+              {formatHistoricalTime(timeRange.start)} ~{' '}
+              {formatHistoricalTime(timeRange.end)}
+            </span>
+          </button>
+
+          {rangeEditorOpen && (
+            <form
+              onSubmit={handleApplyTimeRange}
+              className="absolute right-0 bottom-full z-40 mb-2 w-72 rounded-xl border border-slate-700 bg-slate-900/95 p-3.5 shadow-2xl backdrop-blur-md"
+            >
+              <div className="mb-2.5 flex items-center justify-between">
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-white">
+                  <CalendarRange className="h-3.5 w-3.5 text-amber-400" />
+                  프로젝트 연도 범위 수정
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setRangeEditorOpen(false)}
+                  className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              <p className="mb-2.5 text-[10px] text-slate-400">
+                기원전은 음수로 입력하세요 (예: -500 → 기원전 500년)
+              </p>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="mb-1 block text-[10px] text-slate-400">
+                    시작 연도
+                  </label>
+                  <YearInput
+                    value={draftStart}
+                    onChange={setDraftStart}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white focus:border-amber-400 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[10px] text-slate-400">
+                    종료 연도
+                  </label>
+                  <YearInput
+                    value={draftEnd}
+                    onChange={setDraftEnd}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white focus:border-amber-400 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {[
+                  { label: '고대 (-500~500)', s: -500, e: 500 },
+                  { label: '중세 (500~1500)', s: 500, e: 1500 },
+                  { label: '근현대 (1800~2025)', s: 1800, e: 2025 },
+                ].map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => {
+                      setDraftStart(preset.s);
+                      setDraftEnd(preset.e);
+                    }}
+                    className="rounded-md bg-slate-800 px-2 py-1 text-[10px] text-slate-300 hover:bg-slate-700 hover:text-white"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+
+              {!isRangeValid && (
+                <p className="mt-2 text-[10px] text-red-400">
+                  종료 연도는 시작 연도보다 커야 합니다.
+                </p>
+              )}
+
+              <div className="mt-3 flex items-center justify-end gap-1.5 border-t border-slate-800 pt-2.5">
+                <button
+                  type="button"
+                  onClick={() => setRangeEditorOpen(false)}
+                  className="rounded-lg px-2.5 py-1 text-[11px] text-slate-400 hover:bg-slate-800 hover:text-white"
+                >
+                  취소
+                </button>
+                <button
+                  type="submit"
+                  disabled={!isRangeValid}
+                  className="flex items-center gap-1 rounded-lg bg-amber-400 px-3 py-1 text-[11px] font-semibold text-slate-950 hover:bg-amber-300 disabled:opacity-40"
+                >
+                  <Check className="h-3 w-3" />
+                  적용
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
       </div>
 
       {/* 시간 눈금자 (Ruler) */}

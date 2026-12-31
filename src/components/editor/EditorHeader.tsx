@@ -55,12 +55,18 @@ export function EditorHeader() {
 
   const handleUndo = () => {
     const prev = popUndo(project);
-    if (prev) setProject(prev);
+    if (prev) {
+      setProject(prev);
+      setTimeRange(prev.timeRange);
+    }
   };
 
   const handleRedo = () => {
     const next = popRedo(project);
-    if (next) setProject(next);
+    if (next) {
+      setProject(next);
+      setTimeRange(next.timeRange);
+    }
   };
 
   const handlePublish = async () => {
